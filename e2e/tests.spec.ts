@@ -810,6 +810,8 @@ test('the panel fills the console width: New recording is the live steps full wi
 });
 
 test('dragging the splitter resizes the Replay tests column, clamped at its minimum when dragged far past it', async () => {
+  // Opens the tab itself, so a retry in a fresh app instance still works.
+  await window.click('#consoleTabTests');
   await window.click('#rpModeSavedBtn');
   const savedCol  = window.locator('#rpSavedCol');
   const splitter2 = window.locator('#rpSplitter2');
@@ -818,13 +820,17 @@ test('dragging the splitter resizes the Replay tests column, clamped at its mini
   const handle = (await splitter2.boundingBox())!;
   const y = handle.y + handle.height / 2;
 
+  // Widen rather than shrink: the list starts at 20% of the panel, which on a
+  // narrow window (CI's runner caps it near 1024px) is already close to the
+  // 180px minimum, so a fixed shrink would stop at the floor.
   await window.mouse.move(handle.x + handle.width / 2, y);
   await window.mouse.down();
-  await window.mouse.move(handle.x + handle.width / 2 - 60, y, { steps: 5 });
+  await window.mouse.move(handle.x + handle.width / 2 + 60, y, { steps: 5 });
   await window.mouse.up();
 
-  const afterShrink = (await savedCol.boundingBox())!;
-  expect(afterShrink.width).toBeCloseTo(before.width - 60, 0);
+  const afterGrow = (await savedCol.boundingBox())!;
+  // Within a couple of px: the width is stored as a % rounded to 0.1.
+  expect(Math.abs(afterGrow.width - (before.width + 60))).toBeLessThan(2);
 
   // Drag it far past the minimum — clamps there instead of shrinking further
   // (or, worse, going to zero/negative).
@@ -836,7 +842,7 @@ test('dragging the splitter resizes the Replay tests column, clamped at its mini
 
   const clamped = (await savedCol.boundingBox())!;
   expect(clamped.width).toBeGreaterThanOrEqual(179);
-  expect(clamped.width).toBeLessThan(afterShrink.width);
+  expect(clamped.width).toBeLessThan(afterGrow.width);
 });
 
 test('column widths persist across a restart', async () => {
