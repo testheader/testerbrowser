@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.169.0 — 2026-11-30
+
+### Features
+
+- Record panel redesign, and radios sharing an id/name are recorded by value (6734bef)
+
 ## v0.168.1 — 2026-11-24
 
 ### Fixes
