@@ -216,6 +216,21 @@ function writeEntry(level: AppLogLevel, source: string, message: string, ctx?: R
   appendLine(formatLine({ ts, level, source, message: trimmedMessage, sessionId, ctx: redactedCtx }));
 }
 
+/**
+ * Closes the DebugLogStore and stops writing to it. Quit closes the store in
+ * before-quit, but things still log after that while windows are torn down
+ * (each tab's CDP debugger 'detach' is a warning). Writing to the closed
+ * database threw, the uncaughtException handler's own log call threw again,
+ * and the app exited with code 7 on every quit. Later entries still reach the
+ * ring, app-errors.json and main.log.
+ */
+export function closeDebugLogStore(): void {
+  const store = state.debugLogStore;
+  if (!store) return;
+  state.debugLogStore = null;
+  store.close();
+}
+
 export const log = {
   error: (source: string, message: string, ctx?: Record<string, unknown>) => writeEntry('error', source, message, ctx),
   warn:  (source: string, message: string, ctx?: Record<string, unknown>) => writeEntry('warn', source, message, ctx),

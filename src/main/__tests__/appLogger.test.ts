@@ -9,6 +9,7 @@ jest.mock('electron', () => ({
 
 import { rotateIfNeeded, redact, redactCtx, formatLine } from '../appLogger';
 import type * as AppLogger from '../appLogger';
+import type { DebugLogStore } from '../debugLogStore';
 
 function tmpDir(name: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `app-logger-test-${name}-`));
@@ -231,5 +232,32 @@ describe('log / initLogger', () => {
   it('calls made before initLogger only update the in-memory ring', () => {
     appLogger.log.error('app', 'pre-init entry');
     expect(appLogger.getRecentErrors().map((e: { message: string }) => e.message)).toEqual(['pre-init entry']);
+  });
+
+  // Quit closes debug-log.sqlite in before-quit, but tabs' CDP debuggers
+  // still emit 'detach' (logged as a warning) while windows are torn down
+  // afterwards. Writing that to the closed DB threw, the uncaughtException
+  // handler's own log call threw again, and the app exited with code 7.
+  it('closeDebugLogStore closes the store and later entries skip it but still reach main.log', () => {
+    const dir = tmpDir('close-store');
+    const store = { insert: jest.fn(), close: jest.fn() };
+    appLogger.initLogger({
+      dir, debugMode: () => false, debugLogStore: store as unknown as DebugLogStore,
+      appErrorsPath: path.join(dir, 'app-errors.json'),
+    });
+
+    appLogger.log.warn('sessions', 'before close');
+    expect(store.insert).toHaveBeenCalledTimes(1);
+
+    appLogger.closeDebugLogStore();
+    expect(store.close).toHaveBeenCalledTimes(1);
+
+    expect(() => appLogger.log.warn('sessions', 'CDP debugger detached: target closed')).not.toThrow();
+    expect(store.insert).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(path.join(dir, 'main.log'), 'utf-8')).toContain('CDP debugger detached: target closed');
+
+    // A second close (e.g. before-quit firing twice) is harmless.
+    expect(() => appLogger.closeDebugLogStore()).not.toThrow();
+    expect(store.close).toHaveBeenCalledTimes(1);
   });
 });

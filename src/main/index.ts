@@ -15,7 +15,7 @@ import { UPDATE_CHECK_INTERVAL_MS, shouldRunPeriodicCheck } from './updateCheck'
 import { isPreV2Settings, SETTINGS_VERSION } from './settingsMigration';
 import { writeAppErrors, readAppErrors, AppErrorEntry, AppLogLevel } from './errorLog';
 import { DebugLogStore } from './debugLogStore';
-import { log, initLogger, getRecentErrors } from './appLogger';
+import { log, initLogger, getRecentErrors, closeDebugLogStore } from './appLogger';
 import { readLogTail, capLogBlock } from './logTail';
 import {
   AppSettings, clampNumberSetting, sanitizeDisabledConsoleTabs,
@@ -690,9 +690,12 @@ app.on('before-quit', () => {
   // silent: best-effort cleanup on quit; nothing meaningful to report during shutdown
   try { if (sessionUrlsPath) fs.unlinkSync(sessionUrlsPath); } catch {}
   // Unlike the files above, debug-log.sqlite is meant to survive a restart —
-  // only close the handle, don't delete it.
+  // only close the handle, don't delete it. Closed through the logger so it
+  // stops writing there: windows are torn down after this, and their tabs'
+  // CDP debuggers still log a 'detach' warning — written to the closed DB,
+  // that threw and the app exited with code 7 on every quit.
   // silent: best-effort cleanup on quit; nothing meaningful to report during shutdown
-  try { debugLogStore?.close(); } catch {}
+  try { closeDebugLogStore(); } catch {}
 });
 
 // Fallback: if process exits without a clean before-quit (e.g. SIGKILL or a
