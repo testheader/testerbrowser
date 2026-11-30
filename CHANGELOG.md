@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.169.1 — 2026-11-30
+
+### Fixes
+
+- app no longer crashes with exit code 7 on every quit (11e5810)
+
 ## v0.169.0 — 2026-11-30
 
 ### Features
