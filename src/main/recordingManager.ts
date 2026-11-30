@@ -162,12 +162,32 @@ export function dataAttrSelector(getAttr: (name: string) => string | null): stri
   return null;
 }
 
+// Pure mirror of RECORDING_SCRIPT's genSel() radio/checkbox qualifier: radios
+// in one group often share the same id/name/data-* (some apps even duplicate
+// the id), so the base selector alone would replay against the first option
+// every time. When it isn't unique on the page, the option's `value` is
+// appended so playback picks the option that was actually recorded.
+// `matchCount` mirrors document.querySelectorAll(base).length.
+export function qualifyChoiceSelector(base: string, inputType: string, value: string | null, matchCount: number): string {
+  if ((inputType !== 'radio' && inputType !== 'checkbox') || value === null || matchCount === 1) return base;
+  return `${base}[value="${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
+}
+
 const RECORDING_SCRIPT = `(function(){
   if(window.__tbRecording)return;
   window.__tbRecording=true;
   window.__tbTestSteps=window.__tbTestSteps||[];
   function esc(s){return(s||'').replace(/\\\\/g,'\\\\').replace(/"/g,'\\"');}
   function genSel(el){
+    var base=baseSel(el);
+    if(el&&el.tagName==='INPUT'&&(el.type==='radio'||el.type==='checkbox')){
+      var v=el.getAttribute('value');
+      var n=0;try{n=document.querySelectorAll(base).length;}catch(ex){}
+      if(v!==null&&n!==1)return base+'[value="'+esc(v)+'"]';
+    }
+    return base;
+  }
+  function baseSel(el){
     if(!el)return'';
     var dataAttrs=['data-testid','data-test','data-cy','data-qa'];
     for(var di=0;di<dataAttrs.length;di++){

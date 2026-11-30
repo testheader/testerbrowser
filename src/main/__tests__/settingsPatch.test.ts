@@ -5,7 +5,7 @@ const BASE: AppSettings = {
   securityRuleOverrides: { ruleA: true },
   securityIncludeSubresources: false,
   searchEngine: 'google',
-  recordPlaybackColumnWidths: { record: 220, saved: 420 },
+  recordPlaybackListWidthPct: 20,
   debugMode: false,
   recorderMaxEvents: 20000,
   recordingRetentionDays: 30,
@@ -79,11 +79,11 @@ describe('applySettingsPatch (#217 — settings:set whitelist)', () => {
     expect(applySettingsPatch(BASE, { securityIncludeSubresources: 'yes' }).securityIncludeSubresources).toBe(false);
   });
 
-  it('accepts valid recordPlaybackColumnWidths and falls back per-field on bad values', () => {
-    const result = applySettingsPatch(BASE, {
-      recordPlaybackColumnWidths: { record: 300, saved: 'wide' },
-    });
-    expect(result.recordPlaybackColumnWidths).toEqual({ record: 300, saved: 420 });
+  it('accepts recordPlaybackListWidthPct, clamped to 10–60, and keeps the current value for a non-number', () => {
+    expect(applySettingsPatch(BASE, { recordPlaybackListWidthPct: 25.44 }).recordPlaybackListWidthPct).toBe(25.4);
+    expect(applySettingsPatch(BASE, { recordPlaybackListWidthPct: 2 }).recordPlaybackListWidthPct).toBe(10);
+    expect(applySettingsPatch(BASE, { recordPlaybackListWidthPct: 95 }).recordPlaybackListWidthPct).toBe(60);
+    expect(applySettingsPatch(BASE, { recordPlaybackListWidthPct: 'wide' }).recordPlaybackListWidthPct).toBe(20);
   });
 
   it('returns the current settings unchanged for a non-object patch', () => {

@@ -1,4 +1,4 @@
-import { buildPlaybackScript, dataAttrSelector } from '../recordingManager';
+import { buildPlaybackScript, dataAttrSelector, qualifyChoiceSelector } from '../recordingManager';
 import type { TestStep } from '../recordingManager';
 
 function makeStep(overrides: Partial<TestStep> = {}): TestStep {
@@ -43,6 +43,34 @@ describe('dataAttrSelector (#242 — genSel names the attribute that actually ma
 
   it('returns null when none of the four attributes are present', () => {
     expect(dataAttrSelector(() => null)).toBeNull();
+  });
+});
+
+describe('qualifyChoiceSelector (radios sharing id/name are told apart by value)', () => {
+  const base = '#Entity_RegistrationContact_0__RECO_CARE_RCV_CDE_FLG';
+
+  it('appends the value when the base selector matches several radios', () => {
+    expect(qualifyChoiceSelector(base, 'radio', 'False', 2)).toBe(`${base}[value="False"]`);
+  });
+
+  it('appends the value for an ambiguous checkbox too', () => {
+    expect(qualifyChoiceSelector('input[name="opts"]', 'checkbox', 'b', 3)).toBe('input[name="opts"][value="b"]');
+  });
+
+  it('leaves an already-unique selector unchanged', () => {
+    expect(qualifyChoiceSelector('#yes', 'radio', 'True', 1)).toBe('#yes');
+  });
+
+  it('leaves non-choice inputs unchanged', () => {
+    expect(qualifyChoiceSelector('input[name="q"]', 'text', 'x', 2)).toBe('input[name="q"]');
+  });
+
+  it('leaves the selector unchanged when the radio has no value attribute', () => {
+    expect(qualifyChoiceSelector('input[name="r"]', 'radio', null, 2)).toBe('input[name="r"]');
+  });
+
+  it('escapes quotes and backslashes in the value', () => {
+    expect(qualifyChoiceSelector('input[name="r"]', 'radio', 'a"b\\c', 2)).toBe('input[name="r"][value="a\\"b\\\\c"]');
   });
 });
 

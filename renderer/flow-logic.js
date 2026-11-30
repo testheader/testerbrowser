@@ -5,19 +5,6 @@
 // as done, steps after it as todo. Nothing is persisted or dismissed.
 
 /**
- * Record & Playback: Record → Assert → Save → Run.
- * Idle with nothing recorded → Record (or Run, once tests are saved);
- * recording → Assert; stopped with unsaved steps → Save.
- * @param {{ isRecording: boolean, unsavedSteps: number, savedCount: number }} s
- * @returns {number}
- */
-export function recordFlowStep({ isRecording, unsavedSteps, savedCount }) {
-  if (isRecording) return 1;
-  if (unsavedSteps > 0) return 2;
-  return savedCount > 0 ? 3 : 0;
-}
-
-/**
  * UI diff after a comparison: Compare → Review changes → Ignore noise
  * (optional) → Save / export. Before any comparison the pre-compare guide
  * owns the panel, so this rests on step 0. Reviewing is current until a

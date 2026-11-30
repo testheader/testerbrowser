@@ -234,11 +234,9 @@ function isVersionNewer(a: string, b: string): boolean {
 //   isn't a real finding. Turning this on restores the old behaviour of
 //   checking every unique HTTPS URL, subresources included.
 // - searchEngine
-// - recordPlaybackColumnWidths
-//   Record/Playback tab column widths (px) — "Record new test" and "Replay
-//   tests"; the run view takes whatever's left. Missing/malformed values
-//   (an old settings.json, or a corrupt one) fall back to these defaults
-//   rather than a 0-width or negative column.
+// - recordPlaybackListWidthPct
+//   Record tab, Saved recordings: the test list's width as a % of the panel
+//   (10–60, default 20); the steps take the rest. Set by dragging the splitter.
 // - debugMode
 //   Shows TesterBrowser's own internal logs (main/IPC/recorder) in the
 //   Debug Log console tab — unrelated to the per-session Console tab, which
@@ -271,7 +269,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   securityRuleOverrides: {},
   securityIncludeSubresources: false,
   searchEngine: 'google',
-  recordPlaybackColumnWidths: { record: 220, saved: 420 },
+  recordPlaybackListWidthPct: 20,
   debugMode: false,
   autoOpenDownloadsPanel: false,
   recorderMaxEvents: 20000,

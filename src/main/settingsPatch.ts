@@ -13,7 +13,7 @@ export interface AppSettings {
   securityRuleOverrides: Record<string, boolean>;
   securityIncludeSubresources: boolean;
   searchEngine: 'google' | 'duckduckgo';
-  recordPlaybackColumnWidths: { record: number; saved: number };
+  recordPlaybackListWidthPct: number;
   debugMode: boolean;
   recorderMaxEvents: number;
   recordingRetentionDays: number;
@@ -43,6 +43,9 @@ export function sanitizeDisabledConsoleTabs(value: unknown): string[] {
   return [...new Set(value.filter((v): v is string => typeof v === 'string' && TOGGLEABLE_CONSOLE_TABS_SET.has(v)))];
 }
 
+// Record tab, Saved recordings: the test list's share of the panel width (%).
+export const RECORD_LIST_WIDTH_PCT_MIN = 10;
+export const RECORD_LIST_WIDTH_PCT_MAX = 60;
 export const RECORDER_MAX_EVENTS_MIN = 1000;
 export const RECORDER_MAX_EVENTS_MAX = 200000;
 export const RECORDING_RETENTION_DAYS_MIN = 1;
@@ -98,14 +101,13 @@ export function applySettingsPatch(current: AppSettings, patch: unknown): AppSet
     next.securityIncludeSubresources = patch.securityIncludeSubresources;
   }
 
-  if (isPlainObject(patch.recordPlaybackColumnWidths)) {
-    const w = patch.recordPlaybackColumnWidths;
-    next.recordPlaybackColumnWidths = {
-      record: typeof w.record === 'number' && Number.isFinite(w.record)
-        ? w.record : current.recordPlaybackColumnWidths.record,
-      saved: typeof w.saved === 'number' && Number.isFinite(w.saved)
-        ? w.saved : current.recordPlaybackColumnWidths.saved,
-    };
+  if (patch.recordPlaybackListWidthPct !== undefined) {
+    // Kept to one decimal (not rounded to a whole %, as clampNumberSetting
+    // does) so a dragged width comes back within a pixel after a restart.
+    const v = patch.recordPlaybackListWidthPct;
+    const n = typeof v === 'number' && Number.isFinite(v) ? v : current.recordPlaybackListWidthPct;
+    next.recordPlaybackListWidthPct =
+      Math.round(Math.min(RECORD_LIST_WIDTH_PCT_MAX, Math.max(RECORD_LIST_WIDTH_PCT_MIN, n)) * 10) / 10;
   }
 
   if (patch.recorderMaxEvents !== undefined) {

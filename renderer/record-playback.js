@@ -4,8 +4,7 @@ import { escHtml, mergeRecordedSteps } from './utils.js';
 import { openImageOverlay } from './image-overlay.js';
 import { showStatus } from './status-msg.js';
 import { renderEmptyState } from './empty-state.js';
-import { renderFlowSteps } from './flow-steps.js';
-import { recordFlowStep } from './flow-logic.js';
+import { beginPageOverlay, endPageOverlay } from './layout.js';
 
 let initialized = false;
 let isRecording = false;
@@ -42,41 +41,45 @@ export function initRecordPlayback() {
   initialized = true;
 
   panel.innerHTML = `
-    <div class="rp-toolbar" id="rpToolbar">
-      <span class="rp-toolbar-status" id="rpToolbarStatus"></span>
-      <span class="rp-spacer"></span>
-      <button class="net-chip" id="rpAddAssertBtn" type="button" hidden><i class="icon-badge-check" aria-hidden="true"></i>Add assertion</button>
-      <button class="rp-strong" id="rpStopSaveBtn" type="button" hidden><i class="icon-square" aria-hidden="true"></i>Stop and save</button>
-    </div>
     <div class="rp-modebar">
       <div class="seg" id="rpModeSeg" role="group" aria-label="Recorder view">
         <button type="button" class="seg-btn" id="rpModeNewBtn" data-mode="new" aria-pressed="false">New recording</button>
         <button type="button" class="seg-btn" id="rpModeSavedBtn" data-mode="saved" aria-pressed="false">Saved recordings</button>
       </div>
     </div>
-    <div id="rpFlow"></div>
-    <div class="rp-wrap">
-      <div class="rp-col rp-record-col" id="rpRecordCol">
-        <div class="rp-record-form">
-          <input class="rp-input" id="rpTestName" type="text" placeholder="Test name…" />
-          <div class="rp-record-btns">
-            <button class="rp-btn rp-btn-record" id="rpStartBtn">&#9679; Start</button>
-            <button class="rp-btn rp-btn-stop" id="rpStopBtn" disabled>&#9632; Stop</button>
-            <button class="rp-btn" id="rpSaveBtn" disabled>Save</button>
-            <button class="rp-btn" id="rpDiscardBtn" disabled>Discard</button>
-          </div>
-          <span class="status-msg" id="rpFormStatus"></span>
-        </div>
-        <div id="rpLiveSteps" class="rp-live-steps"></div>
-      </div>
-
-      <div class="rp-col rp-saved-col" id="rpSavedCol">
-        <label class="rp-step-mode-toggle" title="Pause after each step instead of running the test straight through — useful for debugging where a script fails. Applies to the single Run button only, not Run N×.">
-          <input type="checkbox" id="rpStepModeToggle" /> Step-by-step playback
+    <div class="rp-toolbar" id="rpToolbar">
+      <span class="rp-toolbar-status" id="rpToolbarStatus"></span>
+      <span class="rp-spacer"></span>
+      <span class="rp-toolbar-group" id="rpRecordControls">
+        <input class="rp-input rp-name-input" id="rpTestName" type="text" placeholder="Test name…" aria-label="Test name" />
+        <span class="status-msg" id="rpFormStatus"></span>
+        <button class="net-chip" id="rpAddAssertBtn" type="button" hidden><i class="icon-badge-check" aria-hidden="true"></i>Add assertion</button>
+        <button class="net-chip" id="rpDiscardBtn" type="button" hidden><i class="icon-trash-2" aria-hidden="true"></i>Discard</button>
+        <button class="tb-btn-primary" id="rpStartBtn" type="button"><i class="icon-circle-dot" aria-hidden="true"></i>Start</button>
+        <button class="tb-btn-primary" id="rpStopSaveBtn" type="button" hidden><i class="icon-square" aria-hidden="true"></i>Stop and save</button>
+      </span>
+      <span class="rp-toolbar-group" id="rpRunControls" hidden>
+        <button class="net-chip" id="rpEditBtn" type="button"><i class="icon-pencil" aria-hidden="true"></i>Edit</button>
+        <label class="rp-step-mode-toggle" title="Pause after each step instead of running the test straight through — useful for debugging where a script fails. Applies to Run only, not Run N×.">
+          <input type="checkbox" id="rpStepModeToggle" /> Step by step
         </label>
+        <input class="rp-input rp-repeat-input" id="rpRepeatInput" type="number" min="1" max="500" value="10" title="Number of times to run" aria-label="Number of times to run" />
+        <button class="net-chip" id="rpRunManyBtn" type="button"><i class="icon-repeat" aria-hidden="true"></i>Run N×</button>
+        <button class="net-chip" id="rpExportBtn" type="button" title="Export this test"><i class="icon-file-down" aria-hidden="true"></i>Export</button>
+        <button class="net-chip" id="rpCloseBtn" type="button" title="Close"><i class="icon-x" aria-hidden="true"></i>Close</button>
+        <button class="tb-btn-primary" id="rpRunBtn" type="button"><i class="icon-play" aria-hidden="true"></i>Run</button>
+      </span>
+      <span class="rp-toolbar-group" id="rpEditControls" hidden>
+        <button class="net-chip" id="rpEditAddAssertBtn" type="button"><i class="icon-badge-check" aria-hidden="true"></i>Add assertion</button>
+        <button class="net-chip" id="rpEditDiscardBtn" type="button"><i class="icon-undo-2" aria-hidden="true"></i>Discard changes</button>
+        <button class="tb-btn-primary" id="rpEditSaveBtn" type="button"><i class="icon-save" aria-hidden="true"></i>Save</button>
+      </span>
+    </div>
+    <div class="rp-wrap">
+      <div class="rp-col rp-saved-col" id="rpSavedCol">
         <div class="rp-io-row">
-          <button class="rp-btn rp-btn-sm" id="rpExportAllBtn" type="button">Export all…</button>
-          <button class="rp-btn rp-btn-sm" id="rpImportBtn" type="button">Import…</button>
+          <button class="net-chip" id="rpExportAllBtn" type="button"><i class="icon-file-down" aria-hidden="true"></i>Export all…</button>
+          <button class="net-chip" id="rpImportBtn" type="button"><i class="icon-file-up" aria-hidden="true"></i>Import…</button>
           <span class="status-msg" id="rpIoStatus"></span>
         </div>
         <div id="rpTestList" class="rp-test-list"></div>
@@ -84,23 +87,34 @@ export function initRecordPlayback() {
 
       <div class="rp-splitter" id="rpSplitter2" title="Drag to resize"></div>
 
-      <div class="rp-main">
-        <div id="rpRunView" class="rp-run-view" hidden>
-          <div class="rp-run-header">
-            <span id="rpRunTitle" class="rp-run-title"></span>
-            <div id="rpStepControls" class="rp-step-controls" hidden>
-              <button class="rp-btn rp-btn-sm" id="rpNextStepBtn">Next</button>
-              <button class="rp-btn rp-btn-sm rp-btn-stop" id="rpStopStepBtn">Stop</button>
+      <div class="rp-main" tabindex="0" role="region" aria-label="Test steps">
+        <div id="rpLiveSteps" class="rp-live-steps"></div>
+        <div id="rpMainSaved">
+          <div id="rpTestView" class="rp-test-view" hidden>
+            <div id="rpRunView" class="rp-run-view">
+              <div class="rp-run-header">
+                <span id="rpRunTitle" class="rp-run-title"></span>
+                <span class="rp-spacer"></span>
+                <div id="rpStepControls" class="rp-step-controls" hidden>
+                  <button class="rp-btn rp-btn-sm" id="rpNextStepBtn">Next</button>
+                  <button class="rp-btn rp-btn-sm rp-btn-stop" id="rpStopStepBtn">Stop</button>
+                </div>
+                <button class="rp-btn rp-btn-sm rp-btn-stop" id="rpCancelBtn" hidden>Cancel</button>
+              </div>
+              <div class="rp-progress-bar"><div class="rp-progress-fill" id="rpProgressFill"></div></div>
+              <div id="rpRunStatus" class="rp-run-status"></div>
+              <div id="rpStepsList" class="rp-steps-list"></div>
+              <div id="rpRepeatResults" class="rp-repeat-results" hidden></div>
             </div>
-            <button class="rp-btn rp-btn-sm rp-btn-stop" id="rpCancelBtn" hidden>Cancel</button>
-            <button class="rp-btn rp-btn-sm" id="rpRunClose" title="Close" aria-label="Close">&#10005;</button>
+            <div id="rpEditView" class="rp-edit-view" hidden>
+              <div class="rp-run-header">
+                <input class="rp-input rp-edit-name" id="rpEditName" type="text" aria-label="Test name" placeholder="Test name…" />
+              </div>
+              <div id="rpEditSteps" class="rp-saved-steps"></div>
+            </div>
           </div>
-          <div class="rp-progress-bar"><div class="rp-progress-fill" id="rpProgressFill"></div></div>
-          <div id="rpRunStatus" class="rp-run-status"></div>
-          <div id="rpStepsList" class="rp-steps-list"></div>
-          <div id="rpRepeatResults" class="rp-repeat-results" hidden></div>
+          <div id="rpRunPlaceholder" class="rp-placeholder">Select a test to run or edit it</div>
         </div>
-        <div id="rpRunPlaceholder" class="rp-placeholder">Select a test and click Run to start</div>
       </div>
     </div>
   `;
@@ -110,22 +124,51 @@ export function initRecordPlayback() {
   document.querySelectorAll('#rpModeSeg .seg-btn').forEach((btn) =>
     btn.addEventListener('click', () => setRpMode(/** @type {HTMLElement} */ (btn).dataset.mode)));
 
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpStartBtn')).addEventListener('click', startRecording);
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpStopBtn')).addEventListener('click', stopRecording);
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpSaveBtn')).addEventListener('click', saveRecordedTest);
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpDiscardBtn')).addEventListener('click', discardRecording);
-  document.getElementById('rpRunClose').addEventListener('click', () => {
-    document.getElementById('rpRunView').hidden = true;
-    document.getElementById('rpRunPlaceholder').hidden = false;
-  });
+  document.getElementById('rpStartBtn').addEventListener('click', () => { if (!isRecording) startRecording(); });
+  document.getElementById('rpDiscardBtn').addEventListener('click', discardRecording);
   document.getElementById('rpStopSaveBtn').addEventListener('click', async () => {
     await stopRecording();
     await saveRecordedTest();
   });
   document.getElementById('rpAddAssertBtn').addEventListener('click', (e) => {
     const r = /** @type {HTMLElement} */ (e.currentTarget).getBoundingClientRect();
-    showAssertionMenu(currentSteps.length - 1, r.left, r.bottom + 4);
+    showAssertionMenu(currentSteps.length - 1, r.left, r.bottom + 4, liveAssertTarget());
   });
+  // Run view (the default for a selected test) and Edit view.
+  document.getElementById('rpEditBtn').addEventListener('click', openEdit);
+  document.getElementById('rpRunBtn').addEventListener('click', () => { if (selectedTestId) runTest(selectedTestId, 1); });
+  const repeatInput = /** @type {HTMLInputElement} */ (document.getElementById('rpRepeatInput'));
+  repeatInput.addEventListener('input', () => repeatInput.classList.remove('rp-input-invalid'));
+  document.getElementById('rpRunManyBtn').addEventListener('click', () => {
+    if (!selectedTestId) return;
+    const n = parseInt(repeatInput.value, 10);
+    if (!Number.isFinite(n) || n < 1) {
+      repeatInput.classList.add('rp-input-invalid');
+      repeatInput.focus();
+      return;
+    }
+    repeatInput.classList.remove('rp-input-invalid');
+    const clamped = Math.min(n, 500);
+    repeatInput.value = String(clamped);
+    runTest(selectedTestId, clamped);
+  });
+  document.getElementById('rpExportBtn').addEventListener('click', async () => {
+    if (!selectedTestId) return;
+    const result = await testerBrowser.tests.exportTests(selectedTestId);
+    if (result.canceled) { showListStatus(''); return; }
+    showListStatus(result.ok ? `Exported to ${result.path.split(/[\\/]/).pop()}` : (result.error || 'Export failed'));
+  });
+  document.getElementById('rpCloseBtn').addEventListener('click', closeTestView);
+  document.getElementById('rpEditName').addEventListener('input', (e) => {
+    if (editDraft) editDraft.name = /** @type {HTMLInputElement} */ (e.target).value;
+  });
+  document.getElementById('rpEditAddAssertBtn').addEventListener('click', (e) => {
+    if (!editDraft) return;
+    const r = /** @type {HTMLElement} */ (e.currentTarget).getBoundingClientRect();
+    showAssertionMenu(editDraft.steps.length - 1, r.left, r.bottom + 4, editAssertTarget());
+  });
+  document.getElementById('rpEditDiscardBtn').addEventListener('click', discardEdit);
+  document.getElementById('rpEditSaveBtn').addEventListener('click', saveEdit);
   document.getElementById('rpNextStepBtn').addEventListener('click', () => resolveStepAdvance('next'));
   document.getElementById('rpStopStepBtn').addEventListener('click', () => resolveStepAdvance('stop'));
   document.getElementById('rpCancelBtn').addEventListener('click', requestCancel);
@@ -154,65 +197,57 @@ export function initRecordPlayback() {
     await refreshTestList();
   });
 
+  renderLiveSteps();
   // Default mode: the saved list when there is one, else the recorder.
   refreshTestList().then(() => { if (rpMode === null) setRpMode(savedTests.length > 0 ? 'saved' : 'new'); });
 }
 
-// The saved list keeps a minimum so a step's type/selector/value fields
-// (renderSavedStepsHtml) sit side by side without truncating at the default
-// window size, and the run view beside it keeps its own minimum.
-const RP_MIN_RECORD = 180;
-const RP_MIN_SAVED  = 280;
-const RP_MIN_MAIN   = 200;
-const RP_SPLITTER_W = 6; // matches .rp-splitter's width in style.css
+// Saved recordings is two columns: the test list (a % of the panel, default
+// 20%) and the selected test's steps. The splitter between them resizes the
+// list; the share is saved to settings.json (recordPlaybackListWidthPct), so
+// it follows the window's size instead of a fixed pixel width.
+const RP_LIST_PCT_DEFAULT = 20;
+const RP_LIST_PCT_MIN = 10;
+const RP_LIST_PCT_MAX = 60;
+const RP_MIN_SAVED = 180; // px floor for the list, however narrow the window
+const RP_MIN_MAIN  = 300; // px floor for the steps column
 
-// Mirrors the drag-resize pattern already used for the console panel
-// (layout.js initLayout) and the detail panel (detail-panel.js
-// initDetailPanel), just on the X axis. #350: the record column now fills
-// the panel on its own tab, so only the saved/run-view splitter remains.
-// The width is restored from and saved back to testerBrowser.settings
-// (settings.json) rather than localStorage — the same store security.js's rule
-// overrides already use.
 function initColumnResize() {
   const wrap      = /** @type {HTMLElement} */ (document.querySelector('#testsPanel .rp-wrap'));
   const savedCol  = document.getElementById('rpSavedCol');
   const splitter2 = document.getElementById('rpSplitter2');
 
-  let widths = { record: RP_MIN_RECORD, saved: RP_MIN_SAVED + 140 };
-
-  function applyWidths() {
-    savedCol.style.width = widths.saved + 'px';
-  }
-
-  async function persistWidths() {
-    try { await testerBrowser.settings.set({ recordPlaybackColumnWidths: widths }); } catch {}
-  }
+  let pct = RP_LIST_PCT_DEFAULT;
+  const clampPct = (n) => Math.min(RP_LIST_PCT_MAX, Math.max(RP_LIST_PCT_MIN, n));
+  const applyWidth = () => { savedCol.style.width = `max(${RP_MIN_SAVED}px, ${pct}%)`; };
+  applyWidth();
 
   testerBrowser.settings.get().then((settings) => {
-    const saved = settings?.recordPlaybackColumnWidths;
-    if (saved && typeof saved.record === 'number' && typeof saved.saved === 'number') {
-      widths = { record: saved.record, saved: saved.saved };
-    }
-    applyWidths();
-  }).catch(() => applyWidths());
+    const saved = settings?.recordPlaybackListWidthPct;
+    if (typeof saved === 'number' && Number.isFinite(saved)) pct = clampPct(saved);
+    applyWidth();
+  }).catch(() => applyWidth());
 
-  // The splitter between the saved list and the run view; its ceiling leaves
-  // the run view at its own minimum.
   splitter2.addEventListener('mousedown', (e) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startW = widths.saved;
+    const startW = savedCol.getBoundingClientRect().width;
     splitter2.classList.add('dragging');
     const onMove = (ev) => {
-      const max = Math.max(RP_MIN_SAVED, wrap.offsetWidth - RP_MIN_MAIN - RP_SPLITTER_W);
-      widths.saved = Math.max(RP_MIN_SAVED, Math.min(startW + (ev.clientX - startX), max));
-      applyWidths();
+      const total = wrap.getBoundingClientRect().width;
+      if (total <= 0) return;
+      const maxPx = Math.max(RP_MIN_SAVED, total - RP_MIN_MAIN);
+      const px = Math.max(RP_MIN_SAVED, Math.min(startW + (ev.clientX - startX), maxPx));
+      pct = clampPct((px / total) * 100);
+      applyWidth();
     };
     const onUp = () => {
       splitter2.classList.remove('dragging');
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
-      persistWidths();
+      pct = Math.round(pct * 10) / 10; // the precision settings.json keeps
+      applyWidth();
+      testerBrowser.settings.set({ recordPlaybackListWidthPct: pct }).catch(() => {});
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
@@ -227,16 +262,18 @@ let rpMode = null;
 function setRpMode(mode) {
   rpMode = mode === 'saved' ? 'saved' : 'new';
   const showSaved = rpMode === 'saved';
-  document.getElementById('rpRecordCol').hidden = showSaved;
   document.getElementById('rpSavedCol').hidden = !showSaved;
   document.getElementById('rpSplitter2').hidden = !showSaved;
-  /** @type {HTMLElement} */ (document.querySelector('#testsPanel .rp-main')).hidden = !showSaved;
+  // The right-hand area shows the live steps while recording, and a saved
+  // test's editor / run results in Saved recordings.
+  document.getElementById('rpLiveSteps').hidden = showSaved;
+  document.getElementById('rpMainSaved').hidden = !showSaved;
+  updateToolbarGroups();
   document.querySelectorAll('#rpModeSeg .seg-btn').forEach((b) => {
     const on = /** @type {HTMLElement} */ (b).dataset.mode === rpMode;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
   });
-  updateFlow();
 }
 
 // Inline status pattern used throughout the app (spoofStatus, secStatus,
@@ -245,12 +282,11 @@ function showFormStatus(msg, isError) {
   showStatus('rpFormStatus', msg, isError);
 }
 
-// #312: the toolbar reflects the three states — no saved tests, saved tests
-// idle, and recording (pulsing dot + live step count, Add assertion, Stop and save).
+// #312: the toolbar is the recorder's only set of controls — Start when idle;
+// Add assertion, Discard and Stop and save while recording.
 function updateToolbar() {
   const status = document.getElementById('rpToolbarStatus');
   if (!status) return;
-  updateFlow();
   if (isRecording) {
     const n = currentSteps.length;
     status.innerHTML = `<span class="rp-rec-dot" aria-hidden="true"></span><span class="rp-rec-label">Recording \u00b7 ${n} step${n === 1 ? '' : 's'}</span>`;
@@ -259,32 +295,11 @@ function updateToolbar() {
   } else {
     status.textContent = savedTests.length === 0 ? 'No saved tests' : `${savedTests.length} saved test${savedTests.length === 1 ? '' : 's'}`;
   }
-  document.getElementById('rpStopSaveBtn').hidden = !isRecording;
-  document.getElementById('rpAddAssertBtn').hidden = !(isRecording || currentSteps.length > 0);
-}
-
-// Record → Assert → Save → Run, derived from the recorder's own state. The
-// current step's button reuses the existing handlers.
-function updateFlow() {
-  const host = document.getElementById('rpFlow');
-  if (!host) return;
-  const current = recordFlowStep({ isRecording, unsavedSteps: currentSteps.length, savedCount: savedTests.length });
-  // Most recently saved/updated test — what the Run step's button runs.
-  const latest = savedTests.reduce((a, t) => (!a || (t.updatedAt || 0) >= (a.updatedAt || 0) ? t : a), null);
-  host.replaceChildren(renderFlowSteps({
-    id: 'rpFlowSteps',
-    label: 'Record and playback steps',
-    current,
-    steps: [
-      { label: 'Record', actionLabel: 'Start recording', onAction: () => { if (!isRecording) startRecording(); } },
-      { label: 'Assert', actionLabel: 'Add assertion', actionTitle: 'Optional — or just keep going',
-        onAction: () => document.getElementById('rpAddAssertBtn').click() },
-      { label: 'Save', actionLabel: 'Save', onAction: () => { saveRecordedTest(); } },
-      { label: 'Run', actionLabel: latest ? 'Run latest' : '', actionDisabled: isRunning,
-        actionTitle: latest ? `Run \u201c${latest.name}\u201d` : undefined,
-        onAction: () => { if (latest) runTest(latest.id, 1); } },
-    ],
-  }));
+  const hasSteps = isRecording || currentSteps.length > 0;
+  document.getElementById('rpStartBtn').hidden = hasSteps;
+  document.getElementById('rpStopSaveBtn').hidden = !hasSteps;
+  document.getElementById('rpAddAssertBtn').hidden = !hasSteps;
+  document.getElementById('rpDiscardBtn').hidden = !hasSteps;
 }
 
 // With nothing saved the run area becomes the shared empty state with a
@@ -302,7 +317,7 @@ function updatePlaceholder() {
     }));
   } else {
     el.className = 'rp-placeholder';
-    el.textContent = 'Select a test and click Run to start';
+    el.textContent = 'Select a test to run or edit it';
   }
 }
 
@@ -323,7 +338,7 @@ async function startRecording() {
   isRecording = true;
   currentSteps = [];
   receivedCount = 0;
-  setRecordBtns(true);
+  setRecordBtns();
   renderLiveSteps();
   await testerBrowser.tests.startRecording(recordingSessionId);
   pollInterval = setInterval(async () => {
@@ -337,21 +352,28 @@ async function startRecording() {
 
 async function stopRecording() {
   if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+  if (!isRecording) return;
   isRecording = false;
   const steps = await testerBrowser.tests.stopRecording(recordingSessionId) || [];
   currentSteps = mergeRecordedSteps(currentSteps, steps, receivedCount);
   receivedCount = steps.length;
-  setRecordBtns(false);
+  setRecordBtns();
   renderLiveSteps();
 }
 
-function discardRecording() {
+async function discardRecording() {
+  if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+  const wasRecording = isRecording;
+  isRecording = false;
   currentSteps = [];
   receivedCount = 0;
-  isRecording = false;
-  if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-  setRecordBtns(false);
+  setRecordBtns();
   renderLiveSteps();
+  // Also stop the page-side recorder, or it keeps capturing steps that the
+  // next recording on this tab would pick up.
+  if (wasRecording && recordingSessionId) {
+    try { await testerBrowser.tests.stopRecording(recordingSessionId); } catch {}
+  }
 }
 
 async function saveRecordedTest() {
@@ -368,18 +390,22 @@ async function saveRecordedTest() {
   currentSteps = [];
   receivedCount = 0;
   /** @type {HTMLInputElement} */ (document.getElementById('rpTestName')).value = '';
-  setRecordBtns(false);
+  setRecordBtns();
   renderLiveSteps();
   await refreshTestList();
-  setRpMode('saved'); // show the new test in the list
+  setRpMode('saved');
+  // Open the new recording straight in Edit view. A run in progress keeps
+  // the right-hand side; any other unsaved edit is replaced.
+  if (!isRunning) {
+    editDraft = null;
+    selectedTestId = null;
+    selectTest(test.id);
+    openEdit();
+  }
 }
 
-function setRecordBtns(recording) {
+function setRecordBtns() {
   updateToolbar();
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpStartBtn')).disabled = recording;
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpStopBtn')).disabled = !recording;
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpSaveBtn')).disabled = recording || currentSteps.length === 0;
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpDiscardBtn')).disabled = recording || currentSteps.length === 0;
 }
 
 function renderLiveSteps() {
@@ -387,7 +413,14 @@ function renderLiveSteps() {
   if (!el) return;
   updateToolbar();
   if (currentSteps.length === 0) {
-    el.innerHTML = isRecording ? '<div class="rp-hint">Recording… interact with the page</div>' : '';
+    if (isRecording) {
+      el.innerHTML = '<div class="rp-hint">Recording… interact with the page</div>';
+    } else {
+      el.replaceChildren(renderEmptyState({
+        icon: 'circle-dot', title: 'No steps yet',
+        text: 'Clicks, typing and navigation appear here while you record.',
+      }));
+    }
     return;
   }
   el.innerHTML = currentSteps.map((s, i) => `
@@ -403,7 +436,7 @@ function renderLiveSteps() {
   el.querySelectorAll('.rp-live-step').forEach(row => {
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      showAssertionMenu(parseInt(row.dataset.idx, 10), /** @type {MouseEvent} */ (e).clientX, /** @type {MouseEvent} */ (e).clientY);
+      showAssertionMenu(parseInt(row.dataset.idx, 10), /** @type {MouseEvent} */ (e).clientX, /** @type {MouseEvent} */ (e).clientY, liveAssertTarget());
     });
   });
   el.querySelectorAll('.rp-del-step').forEach(btn => {
@@ -414,9 +447,6 @@ function renderLiveSteps() {
       renderLiveSteps();
     });
   });
-
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpSaveBtn')).disabled = isRecording || currentSteps.length === 0;
-  /** @type {HTMLButtonElement} */ (document.getElementById('rpDiscardBtn')).disabled = isRecording || currentSteps.length === 0;
 
   refreshSelectorConfidence();
 }
@@ -528,9 +558,49 @@ const STEP_TYPE_DEFS = {
 
 let assertMenuInsertIdx = -1;
 
-function showAssertionMenu(afterIdx, x, y) {
+// The page is a native view painted above this HTML, so the assertion menu,
+// the assertion dialog and the password prompt would sit under it wherever
+// they overlap the page. While any of them is open the view is swapped for a
+// snapshot (layout.js's page overlay, as the app menu does). Released on the
+// next tick so the menu → dialog hand-off doesn't flash the page back.
+const RP_OVERLAY_IDS = ['rpAssertMenu', 'rpAssertDlg', 'rpSensitiveDlg'];
+let rpOverlayHeld = false;
+function holdPageOverlay() {
+  if (rpOverlayHeld) return;
+  rpOverlayHeld = true;
+  beginPageOverlay();
+}
+function releasePageOverlaySoon() {
+  setTimeout(() => {
+    if (!rpOverlayHeld || RP_OVERLAY_IDS.some((id) => document.getElementById(id))) return;
+    rpOverlayHeld = false;
+    endPageOverlay();
+  }, 0);
+}
+
+/**
+ * Where a new assertion goes: the live recording or a saved test being
+ * edited. `getSteps` is read when the assertion is added (not when the menu
+ * opens) because a recording poll replaces the currentSteps array.
+ * @typedef {{ getSteps: () => any[], onChange: () => void | Promise<void> }} AssertTarget
+ */
+/** @type {AssertTarget | null} */
+let assertTarget = null;
+
+/** @returns {AssertTarget} */
+function liveAssertTarget() {
+  return { getSteps: () => currentSteps, onChange: renderLiveSteps };
+}
+
+/** @returns {AssertTarget} */
+function editAssertTarget() {
+  return { getSteps: () => editDraft?.steps || [], onChange: renderEditView };
+}
+
+function showAssertionMenu(afterIdx, x, y, target) {
   removeAssertionMenu();
   assertMenuInsertIdx = afterIdx;
+  assertTarget = target;
 
   const menu = document.createElement('div');
   menu.id = 'rpAssertMenu';
@@ -541,6 +611,13 @@ function showAssertionMenu(afterIdx, x, y) {
     ${ASSERT_TYPES.map((a, i) => `<div class="rp-assert-menu-item" data-i="${i}">${a.label}</div>`).join('')}
   `;
   document.body.appendChild(menu);
+  holdPageOverlay();
+  // The Record panel sits at the bottom of the window, so a menu opened below
+  // a button there would run off-screen — keep it inside the viewport.
+  const mr = menu.getBoundingClientRect();
+  const margin = 4;
+  if (mr.bottom > window.innerHeight - margin) menu.style.top = `${Math.max(margin, window.innerHeight - mr.height - margin)}px`;
+  if (mr.right > window.innerWidth - margin) menu.style.left = `${Math.max(margin, window.innerWidth - mr.width - margin)}px`;
 
   menu.querySelectorAll('.rp-assert-menu-item').forEach(item => {
     item.addEventListener('click', () => {
@@ -555,6 +632,7 @@ function showAssertionMenu(afterIdx, x, y) {
 
 function removeAssertionMenu() {
   document.getElementById('rpAssertMenu')?.remove();
+  releasePageOverlaySoon();
 }
 
 function showAssertionDialog(afterIdx, def) {
@@ -576,6 +654,7 @@ function showAssertionDialog(afterIdx, def) {
     </div>
   `;
   document.body.appendChild(dlg);
+  holdPageOverlay();
 
   document.getElementById('rpAssertOk').addEventListener('click', () => {
     const selector  = def.needsSelector ? (/** @type {HTMLInputElement} */ (document.getElementById('rpAssertSel'))?.value.trim() || '') : undefined;
@@ -594,9 +673,10 @@ function showAssertionDialog(afterIdx, def) {
       timestamp: Date.now(),
       description: def.label,
     };
-    currentSteps.splice(afterIdx + 1, 0, step);
+    const target = assertTarget || liveAssertTarget();
+    target.getSteps().splice(afterIdx + 1, 0, step);
     removeAssertionDialog();
-    renderLiveSteps();
+    target.onChange();
   });
 
   document.getElementById('rpAssertCancel').addEventListener('click', removeAssertionDialog);
@@ -605,21 +685,35 @@ function showAssertionDialog(afterIdx, def) {
 
 function removeAssertionDialog() {
   document.getElementById('rpAssertDlg')?.remove();
+  releasePageOverlaySoon();
 }
 
 // ─── Test list ──────────────────────────────────────────────────────────────
 
-// Which saved test's steps are currently expanded for editing — module-level
-// so a re-render (after an edit's autosave) can keep it open instead of
-// collapsing the panel the user is actively working in.
-let expandedTestId = null;
+// The saved test shown on the right (Run view by default), and — while Edit
+// view is open — an unsaved working copy of it. Nothing is written until Save.
+let selectedTestId = null;
+/** @type {{ testId: string, name: string, steps: any[] } | null} */
+let editDraft = null;
+// Whether the Run view's step list holds results of a run (as opposed to the
+// plain list of the selected test's steps).
+let hasRunResults = false;
 
 async function refreshTestList() {
   try { savedTests = (await testerBrowser.tests.list()) || []; } catch { savedTests = []; }
-  if (!savedTests.some(t => t.id === expandedTestId)) expandedTestId = null;
+  if (selectedTestId && !savedTests.some(t => t.id === selectedTestId)) {
+    selectedTestId = null;
+    editDraft = null;
+  }
   renderTestList();
+  renderTestView();
   updateToolbar();
   updatePlaceholder();
+}
+
+function showListStatus(msg) {
+  const el = document.getElementById('rpIoStatus');
+  if (el) el.textContent = msg;
 }
 
 function renderTestList() {
@@ -630,101 +724,183 @@ function renderTestList() {
     return;
   }
   el.innerHTML = savedTests.map(t => `
-    <div class="rp-test-item" data-id="${t.id}">
-      <div class="rp-test-header">
-        <button class="rp-test-expand" data-id="${t.id}" title="${t.id === expandedTestId ? 'Collapse' : 'Expand to view/edit steps'}">${t.id === expandedTestId ? '▾' : '▸'}</button>
-        <div class="rp-test-name">${escHtml(t.name)}</div>
-      </div>
-      <div class="rp-test-meta">${t.steps.length} steps</div>
-      <div class="rp-test-actions">
-        <button class="rp-btn rp-btn-sm rp-run-once" data-id="${t.id}" ${isRunning ? 'disabled' : ''}>Run</button>
-        <input class="rp-input rp-repeat-input" type="number" min="1" max="500" value="10" data-id="${t.id}" title="Number of times to run" ${isRunning ? 'disabled' : ''} />
-        <button class="rp-btn rp-btn-sm rp-run-many" data-id="${t.id}" ${isRunning ? 'disabled' : ''}>Run N×</button>
-        <button class="rp-btn rp-btn-sm rp-export-test" data-id="${t.id}" title="Export this test">Export</button>
-        <button class="rp-btn rp-btn-sm rp-btn-del" data-id="${t.id}" title="Delete test" aria-label="Delete test">&#10005;</button>
-      </div>
-      ${t.id === expandedTestId ? `<div class="rp-saved-steps" id="rpSavedSteps-${t.id}">${renderSavedStepsHtml(t)}</div>` : ''}
+    <div class="rp-test-item${t.id === selectedTestId ? ' selected' : ''}" data-id="${t.id}">
+      <button type="button" class="rp-test-select" data-id="${t.id}" aria-pressed="${t.id === selectedTestId}">
+        <span class="rp-test-name">${escHtml(t.name)}</span>
+        <span class="rp-test-meta">${t.steps.length} steps</span>
+      </button>
+      <button class="rp-btn rp-btn-sm rp-btn-del" data-id="${t.id}" title="Delete test" aria-label="Delete test" ${isRunning ? 'disabled' : ''}>&#10005;</button>
     </div>
   `).join('');
 
-  el.querySelectorAll('.rp-test-expand').forEach(btn => {
-    btn.addEventListener('click', () => {
-      expandedTestId = expandedTestId === btn.dataset.id ? null : btn.dataset.id;
-      renderTestList();
-    });
-  });
-  if (expandedTestId) wireSavedStepEditors(savedTests.find(t => t.id === expandedTestId));
-
-  el.querySelectorAll('.rp-run-once').forEach(btn => {
-    btn.addEventListener('click', () => runTest(btn.dataset.id, 1));
-  });
-  el.querySelectorAll('.rp-repeat-input').forEach(input => {
-    input.addEventListener('input', () => input.classList.remove('rp-input-invalid'));
-  });
-  el.querySelectorAll('.rp-run-many').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const input = /** @type {HTMLInputElement} */ (el.querySelector(`.rp-repeat-input[data-id="${btn.dataset.id}"]`));
-      const n = parseInt(input.value, 10);
-      if (!Number.isFinite(n) || n < 1) {
-        input.classList.add('rp-input-invalid');
-        input.focus();
-        return;
-      }
-      input.classList.remove('rp-input-invalid');
-      const clamped = Math.min(n, 500);
-      input.value = String(clamped);
-      runTest(btn.dataset.id, clamped);
-    });
-  });
-  el.querySelectorAll('.rp-export-test').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const statusEl = document.getElementById('rpIoStatus');
-      const result = await testerBrowser.tests.exportTests(btn.dataset.id);
-      if (result.canceled) { statusEl.textContent = ''; return; }
-      statusEl.textContent = result.ok
-        ? `Exported to ${result.path.split(/[\\/]/).pop()}`
-        : (result.error || 'Export failed');
-    });
+  el.querySelectorAll('.rp-test-select').forEach(btn => {
+    btn.addEventListener('click', () => selectTest(/** @type {HTMLElement} */ (btn).dataset.id));
   });
   el.querySelectorAll('.rp-btn-del').forEach(btn => {
     btn.addEventListener('click', async () => {
-      await testerBrowser.tests.delete(btn.dataset.id);
+      const id = /** @type {HTMLElement} */ (btn).dataset.id;
+      if (editDraft?.testId === id) editDraft = null;
+      if (selectedTestId === id) selectedTestId = null;
+      await testerBrowser.tests.delete(id);
       await refreshTestList();
     });
   });
 }
 
-// Renders one saved test's steps as editable rows (reusing the shared
-// .rp-live-step row shell and stepRowFieldsHtml's editable branch), plus a
-// per-step delete button distinct from both the live-recording buffer's
-// .rp-del-step and the whole-test .rp-btn-del above, to avoid any class
-// collision between the three different "delete" actions.
+// Selecting a test shows it in Run view. Blocked while a run is going or an
+// edit is unsaved, so neither is lost by a stray click.
+function selectTest(testId) {
+  if (testId === selectedTestId) return;
+  if (isRunning) { showListStatus('Wait for the run to finish, or cancel it'); return; }
+  if (editDraft) { showListStatus('Save or discard your changes first'); return; }
+  showListStatus('');
+  selectedTestId = testId;
+  resetRunResults();
+  renderTestList();
+  renderTestView();
+}
+
+function closeTestView() {
+  if (isRunning || editDraft) return;
+  selectedTestId = null;
+  renderTestList();
+  renderTestView();
+}
+
+function resetRunResults() {
+  hasRunResults = false;
+  document.getElementById('rpRunStatus').textContent = '';
+  document.getElementById('rpProgressFill').style.width = '0%';
+  document.getElementById('rpRepeatResults').hidden = true;
+  document.getElementById('rpStepControls').hidden = true;
+}
+
+// The top toolbar shows the recorder's controls in New recording, and the
+// selected test's Run view or Edit view controls in Saved recordings.
+function updateToolbarGroups() {
+  const record = document.getElementById('rpRecordControls');
+  if (!record) return;
+  const saved = rpMode === 'saved';
+  const hasTest = saved && savedTests.some(t => t.id === selectedTestId);
+  const editing = hasTest && !!editDraft && editDraft.testId === selectedTestId;
+  record.hidden = saved;
+  document.getElementById('rpRunControls').hidden = !hasTest || editing;
+  document.getElementById('rpEditControls').hidden = !editing;
+}
+
+function renderTestView() {
+  const view = document.getElementById('rpTestView');
+  if (!view) return;
+  const test = savedTests.find(t => t.id === selectedTestId);
+  view.hidden = !test;
+  document.getElementById('rpRunPlaceholder').hidden = !!test;
+  updateToolbarGroups();
+  if (!test) { editDraft = null; updateToolbarGroups(); return; }
+  const editing = !!editDraft && editDraft.testId === test.id;
+  document.getElementById('rpRunView').hidden = editing;
+  document.getElementById('rpEditView').hidden = !editing;
+  if (editing) {
+    renderEditView();
+  } else {
+    // The closed editor's rows would otherwise linger as hidden .rp-live-step rows.
+    document.getElementById('rpEditSteps').replaceChildren();
+    renderRunView(test);
+  }
+}
+
+function renderRunView(test) {
+  if (!isRunning) document.getElementById('rpRunTitle').textContent = test.name;
+  if (!hasRunResults) {
+    const list = document.getElementById('rpStepsList');
+    list.innerHTML = test.steps.length === 0
+      ? '<div class="rp-hint">No steps.</div>'
+      : test.steps.map((step, i) => `<div class="rp-step-row rp-step-preview"><span class="rp-step-num">${i + 1}</span><span class="rp-step-type">${escHtml(step.type)}</span><span class="rp-step-desc">${escHtml(step.selector || step.url || step.description || '')}</span></div>`).join('');
+  }
+  updateRunButtons();
+}
+
+function updateRunButtons() {
+  for (const id of ['rpEditBtn', 'rpRunBtn', 'rpRunManyBtn', 'rpRepeatInput', 'rpCloseBtn']) {
+    const el = /** @type {HTMLButtonElement | HTMLInputElement | null} */ (document.getElementById(id));
+    if (el) el.disabled = isRunning;
+  }
+  const cancel = document.getElementById('rpCancelBtn');
+  if (cancel) cancel.hidden = !isRunning;
+}
+
+// ─── Edit view ──────────────────────────────────────────────────────────────
+
+function openEdit() {
+  const test = savedTests.find(t => t.id === selectedTestId);
+  if (!test || isRunning) return;
+  editDraft = { testId: test.id, name: test.name, steps: JSON.parse(JSON.stringify(test.steps)) };
+  /** @type {HTMLInputElement} */ (document.getElementById('rpEditName')).value = test.name;
+  showListStatus('');
+  renderTestView();
+}
+
+function discardEdit() {
+  editDraft = null;
+  showListStatus('');
+  renderTestView();
+}
+
+async function saveEdit() {
+  if (!editDraft) return;
+  const test = savedTests.find(t => t.id === editDraft.testId);
+  if (!test) { editDraft = null; renderTestView(); return; }
+  const updated = {
+    ...test,
+    name: editDraft.name.trim() || test.name,
+    steps: editDraft.steps,
+    updatedAt: Date.now(),
+  };
+  await testerBrowser.tests.save(updated);
+  editDraft = null;
+  hasRunResults = false;
+  showListStatus('');
+  await refreshTestList();
+}
+
+// Renders the draft's steps as editable rows (reusing the shared .rp-live-step
+// row shell and stepRowFieldsHtml's editable branch), with a per-step delete
+// button distinct from both the live-recording buffer's .rp-del-step and the
+// whole-test .rp-btn-del, to avoid any class collision between the three.
 function renderSavedStepsHtml(test) {
   if (test.steps.length === 0) return '<div class="rp-hint">No steps.</div>';
   return test.steps.map((s, i) => `
-    <div class="rp-live-step" data-step-idx="${i}">
+    <div class="rp-live-step" data-step-idx="${i}" title="Right-click to add assertion after this step">
       <span class="rp-step-num">${i + 1}</span>
       ${stepRowFieldsHtml(s, i, true)}
     </div>
   `).join('');
 }
 
-function wireSavedStepEditors(test) {
-  if (!test) return;
-  const container = document.getElementById(`rpSavedSteps-${test.id}`);
-  if (!container) return;
+function renderEditView() {
+  const container = document.getElementById('rpEditSteps');
+  if (!editDraft || !container) return;
+  container.innerHTML = renderSavedStepsHtml(editDraft);
+  container.querySelectorAll('.rp-live-step').forEach(row => {
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      showAssertionMenu(parseInt(/** @type {HTMLElement} */ (row).dataset.stepIdx, 10), /** @type {MouseEvent} */ (e).clientX, /** @type {MouseEvent} */ (e).clientY, editAssertTarget());
+    });
+  });
+  wireSavedStepEditors(editDraft, container);
+}
 
+function wireSavedStepEditors(draft, container) {
   container.querySelectorAll('.rp-step-field').forEach(field => {
-    field.addEventListener('change', () => handleSavedStepFieldChange(test, field));
+    field.addEventListener('change', () => handleSavedStepFieldChange(draft, field));
   });
   container.querySelectorAll('.rp-saved-step-del').forEach(btn => {
-    btn.addEventListener('click', () => handleSavedStepDelete(test, parseInt(btn.dataset.stepIdx, 10)));
+    btn.addEventListener('click', () => handleSavedStepDelete(draft, parseInt(btn.dataset.stepIdx, 10)));
   });
 }
 
-async function handleSavedStepFieldChange(test, field) {
+function handleSavedStepFieldChange(draft, field) {
   const idx = parseInt(field.dataset.stepIdx, 10);
-  const step = test.steps[idx];
+  const step = draft.steps[idx];
   if (!step) return;
 
   if (field.dataset.field === 'type') {
@@ -753,20 +929,12 @@ async function handleSavedStepFieldChange(test, field) {
   } else {
     step[field.dataset.field] = field.value;
   }
-
-  await persistSavedTest(test);
-  renderTestList();
+  renderEditView();
 }
 
-async function handleSavedStepDelete(test, idx) {
-  test.steps.splice(idx, 1);
-  await persistSavedTest(test);
-  renderTestList();
-}
-
-async function persistSavedTest(test) {
-  test.updatedAt = Date.now();
-  await testerBrowser.tests.save(test);
+function handleSavedStepDelete(draft, idx) {
+  draft.steps.splice(idx, 1);
+  renderEditView();
 }
 
 // ─── Playback ───────────────────────────────────────────────────────────────
@@ -816,8 +984,9 @@ function promptForSensitiveValues(steps) {
       </div>
     `;
     document.body.appendChild(dlg);
+    holdPageOverlay();
 
-    const cleanup = () => dlg.remove();
+    const cleanup = () => { dlg.remove(); releasePageOverlaySoon(); };
     document.getElementById('rpSensitiveContinue').addEventListener('click', () => {
       const values = new Map();
       dlg.querySelectorAll('input[data-step-id]').forEach((/** @type {HTMLInputElement} */ input) => {
@@ -856,9 +1025,8 @@ async function runTest(testId, runCount) {
 
   isRunning = true;
   cancelRequested = false;
-  document.getElementById('rpCancelBtn').hidden = false;
-  renderTestList(); // disables every Run/Run N× button while this run is active
-  updateFlow();
+  renderTestList(); // disables delete while this run is active
+  updateRunButtons();
 
   // #259: the main process has no other signal marking a run's start/end (a
   // run is just a sequence of individual session:playbackStep calls) but
@@ -871,18 +1039,14 @@ async function runTest(testId, runCount) {
     await testerBrowser.tests.setPlaybackActive(sessionId, false);
     isRunning = false;
     cancelRequested = false;
-    document.getElementById('rpCancelBtn').hidden = true;
     renderTestList();
-    updateFlow();
+    updateRunButtons();
   }
 }
 
 async function runTestSteps(test, runCount, sensitiveValues) {
-  const runView = document.getElementById('rpRunView');
-  const placeholder = document.getElementById('rpRunPlaceholder');
   setRpMode('saved');
-  runView.hidden = false;
-  placeholder.hidden = true;
+  hasRunResults = true;
 
   document.getElementById('rpRunTitle').textContent = test.name + (runCount > 1 ? ` (0/${runCount})` : '');
   document.getElementById('rpRunStatus').textContent = 'Starting…';

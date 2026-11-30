@@ -1737,7 +1737,7 @@ input:checked + .toggle-slider:before { transform: translateX(16px); }
 .rp-wrap { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; }
 .rp-col { flex: 0 0 auto; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; }
 .rp-record-col { min-width: 180px; border-right: 1px solid var(--border-color); }
-.rp-saved-col  { min-width: 280px; border-right: 1px solid var(--border-color); }
+.rp-saved-col  { min-width: 180px; border-right: 1px solid var(--border-color); }
 /* Vertical drag handle between columns — same convention as .dragging
    elsewhere (console panel, detail panel): a visible accent while held. */
 .rp-splitter { flex: 0 0 6px; cursor: col-resize; background: transparent; position: relative; }
@@ -1749,15 +1749,12 @@ input:checked + .toggle-slider:before { transform: translateX(16px); }
 .rp-input { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 3px;
             padding: 4px 7px; font-size: 12px; width: 100%; box-sizing: border-box; }
 .rp-input:focus { outline: none; border-color: var(--accent); }
-.rp-record-btns { display: flex; gap: 4px; flex-wrap: wrap; }
 .status-msg { font-size: 11px; color: var(--text-muted); }
 .status-msg-error { color: var(--error-strong); }
 .rp-btn { background: var(--bg-hover); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 3px;
           padding: 3px 8px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .rp-btn:hover:not(:disabled) { background: var(--bg-tertiary); }
 .rp-btn:disabled { opacity: .45; cursor: default; }
-.rp-btn-record { border-color: var(--error-border); color: var(--error-strong); }
-.rp-btn-record:hover:not(:disabled) { background: var(--error-surface); }
 .rp-btn-stop { border-color: var(--border-strong); }
 .rp-btn-sm { padding: 2px 6px; font-size: 11px; }
 .rp-btn-del { border-color: var(--error-border); color: var(--error-strong); }
@@ -1783,8 +1780,6 @@ input:checked + .toggle-slider:before { transform: translateX(16px); }
 .rp-test-list { display: flex; flex-direction: column; gap: 4px; }
 .rp-test-item { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 4px; padding: 6px 8px; }
 .rp-test-header { display: flex; align-items: center; gap: 4px; }
-.rp-test-expand { background: transparent; border: none; color: var(--text-faint); cursor: pointer; font-size: 10px; padding: 0 2px; flex-shrink: 0; }
-.rp-test-expand:hover { color: var(--text-primary); }
 .rp-test-name { font-size: 12px; color: var(--text-primary); font-weight: 500; margin-bottom: 2px; }
 .rp-test-meta { font-size: 11px; color: var(--text-faint); margin-bottom: 4px; }
 .rp-test-actions { display: flex; align-items: center; gap: 4px; }
@@ -2341,7 +2336,7 @@ select.spoof-input { font-family: var(--tb-font-ui); }
 .rule-line .rule-url { min-width: 0; }
 
 /* ── Record & playback (#312) ── */
-#testsPanel { flex-direction: column; }
+#testsPanel { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: none; flex-direction: column; }
 .rp-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex: 0 0 auto;
   border-bottom: 1px solid var(--tb-line); }
 .rp-toolbar-status { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tb-text-2); }
@@ -2351,24 +2346,44 @@ select.spoof-input { font-family: var(--tb-font-ui); }
 @keyframes rp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 .rp-strong { display: inline-flex; align-items: center; gap: 6px; background: var(--tb-text); color: var(--tb-surface);
   border: none; border-radius: var(--tb-r); padding: 5px 11px; font: inherit; font-weight: 500; cursor: pointer; }
-.rp-strong[hidden], #rpAddAssertBtn[hidden] { display: none; }
+.rp-toolbar [hidden] { display: none; }
+.rp-name-input { width: 240px; height: 26px; }
+.rp-toolbar .rp-repeat-input { height: 26px; width: 56px; }
 .rp-wrap { flex: 1; min-height: 0; height: auto; }
 .rp-col, .rp-main { background: var(--tb-surface); }
 .rp-section-title { color: var(--tb-text-3); font-size: 11.5px; letter-spacing: 0; text-transform: none; font-weight: 600; }
 .rp-input { background: var(--tb-sunken); border: 1px solid var(--tb-line-strong); border-radius: var(--tb-r); color: var(--tb-text); }
 .rp-btn { background: transparent; border: 1px solid var(--tb-line-strong); border-radius: var(--tb-r); color: var(--tb-text); }
 .rp-btn:hover:not(:disabled) { background: var(--tb-hover); }
-/* #350: Start is the err-filled primary, Stop / Save / Run are strong neutral, the rest outline pills. */
+/* #350: Start is the err-filled primary, Stop and save / Run are strong neutral, the rest outline pills. */
 #cookiePartySeg[hidden] { display: none; }
 .seg-btn:disabled { opacity: 0.5; cursor: default; }
-.rp-modebar { padding: 8px 12px 0; flex: 0 0 auto; }
+.rp-modebar { padding: 8px 12px; flex: 0 0 auto; }
 .rp-wrap [hidden], .rp-wrap[hidden] { display: none; }
-.rp-record-col { flex: 1 1 auto; min-width: 0; border-right: none; }
-.rp-record-btns .rp-btn, .rp-io-row .rp-btn, .rp-test-actions .rp-btn { border-radius: var(--tb-r-pill); }
-.rp-btn-record { background: var(--tb-err); border-color: var(--tb-err); color: var(--tb-on-accent); }
-.rp-btn-record:hover:not(:disabled) { background: var(--tb-err); opacity: 0.9; }
-#rpStopBtn, #rpSaveBtn, .rp-run-once { background: var(--tb-text); border-color: var(--tb-text); color: var(--tb-surface); }
-#rpStopBtn:hover:not(:disabled), #rpSaveBtn:hover:not(:disabled), .rp-run-once:hover:not(:disabled) { background: var(--tb-text); opacity: 0.9; }
+.rp-main > .rp-live-steps { margin-top: 0; }
+/* Saved recordings: pick a test on the left; the right side shows it in Run
+   view (default) or Edit view. */
+.rp-test-view { display: flex; flex-direction: column; gap: 6px; }
+/* The top toolbar's control sets: recorder (New recording), Run view and
+   Edit view (Saved recordings) — only one shows at a time. */
+.rp-toolbar-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rp-toolbar-group[hidden] { display: none; }
+.rp-toolbar-group .rp-step-mode-toggle { margin: 0 4px; }
+.rp-run-header { gap: 8px; }
+.rp-test-view .rp-steps-list { max-height: none; }
+.rp-step-preview .rp-step-type { min-width: 90px; }
+.rp-edit-view { display: flex; flex-direction: column; gap: 6px; }
+.rp-edit-view .rp-saved-steps { margin-top: 0; }
+.rp-edit-name { flex: 0 1 240px; width: 240px; }
+.rp-test-item { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 0; }
+.rp-test-item.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.rp-test-select { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  background: none; border: none; padding: 8px 10px; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--tb-r-lg); }
+.rp-test-select:hover { background: var(--tb-hover); }
+.rp-test-select .rp-test-name, .rp-test-select .rp-test-meta { margin: 0; }
+.rp-io-row .rp-btn, .rp-test-actions .rp-btn { border-radius: var(--tb-r-pill); }
+.rp-run-once { background: var(--tb-text); border-color: var(--tb-text); color: var(--tb-surface); }
+.rp-run-once:hover:not(:disabled) { background: var(--tb-text); opacity: 0.9; }
 .rp-live-step { background: transparent; border: none; border-bottom: 1px solid var(--tb-line); border-radius: 0; min-height: 40px; gap: 8px; }
 .rp-live-step:hover { background: var(--tb-hover); }
 .rp-step-num { font-family: var(--tb-font-mono); color: var(--tb-text-3); min-width: 20px; }

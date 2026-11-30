@@ -41,6 +41,14 @@
   <input type="password" data-testid="rp-password" />
 </p>
 
+<!-- Two radios with the same (duplicated) id, type and name — only the value
+     differs, as some ASP.NET MVC apps render them. The recorder must tell
+     them apart by value. -->
+<p>
+  <label><input id="rp_dup_radio" name="Entity.Flag[0].FLG" type="radio" value="True"> <span>Ja</span></label>
+  <label><input id="rp_dup_radio" name="Entity.Flag[0].FLG" type="radio" value="False"> <span>Nee</span></label>
+</p>
+
 <script>
   let rpClickCount = 0;
   document.querySelector('[data-testid="rp-btn"]').addEventListener('click', () => {

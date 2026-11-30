@@ -56,6 +56,7 @@ test('with no saved tests the Record tab shows the empty state, and recording sh
   await window.click('#rpModeNewBtn');
   await window.fill('#rpTestName', 'toolbar save');
   await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
   await expect(window.locator('.rp-test-item', { hasText: 'toolbar save' })).toBeVisible();
   await expect(window.locator('#rpToolbarStatus')).toHaveText('1 saved test');
   await window.click('.rp-test-item:has-text("toolbar save") .rp-btn-del');
@@ -81,8 +82,8 @@ test('recording a fill + click and running it back actually replays successfully
   await tab.fill('[data-testid="rp-input"]', 'Ada');
   await tab.click('[data-testid="rp-btn"]');
 
-  await window.click('#rpStopBtn');
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   const testItem = window.locator('.rp-test-item', { hasText: 'fill and click' });
   await expect(testItem).toBeVisible();
@@ -90,7 +91,8 @@ test('recording a fill + click and running it back actually replays successfully
   // into a single step, so this should be exactly 2, not one-per-keystroke.
   await expect(testItem.locator('.rp-test-meta')).toHaveText('2 steps');
 
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
 });
 
@@ -110,17 +112,15 @@ test('a click on a data-cy element records the selector [data-cy="..."], not [da
 
   await tab.click('[data-cy="submit"]');
 
-  await window.click('#rpStopBtn');
   await expect(window.locator('#rpLiveSteps .rp-step-desc')).toHaveText('[data-cy="submit"]');
 
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
   const testItem = window.locator('.rp-test-item', { hasText: 'data-cy selector' });
-  await testItem.locator('.rp-test-expand').click();
-  await expect(window.locator('.rp-saved-steps .rp-step-desc')).toHaveValue('[data-cy="submit"]');
-  // Collapse again — an expanded saved test renders its own .rp-live-step
-  // rows (renderSavedStepsHtml reuses that class), and later tests in this
-  // file query that class unscoped, assuming nothing is left expanded.
-  await testItem.locator('.rp-test-expand').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpEditBtn');
+  await expect(window.locator('#rpEditSteps .rp-step-desc')).toHaveValue('[data-cy="submit"]');
+  await window.click('#rpEditDiscardBtn');
 });
 
 // ── #242: checkboxes/radios record as a boolean 'check' step, not 'fill' ───
@@ -140,17 +140,17 @@ test('recording check then uncheck replays back to the unchecked state, not "on"
   await tab.check('[data-testid="rp-checkbox"]');
   await tab.uncheck('[data-testid="rp-checkbox"]');
 
-  await window.click('#rpStopBtn');
 
   // Each check()/uncheck() is its own real click, so — unlike fill's
   // keystroke coalescing — this records click, check(true), click,
-  // check(false): 4 steps, not 1. What matters here is the *type* and
+  // check(false): 4 steps, not 1 (checked live, while still recording). What matters here is the *type* and
   // *value* the last one recorded, not a step count.
   const liveSteps = window.locator('#rpLiveSteps .rp-live-step');
   await expect(liveSteps).toHaveCount(4);
   await expect(liveSteps.last().locator('.rp-step-type')).toHaveText('uncheck ☐');
 
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   // Leave the checkbox checked before Run, so playback replaying "unchecked"
   // is a real, observable state change — not a no-op against the default.
@@ -158,9 +158,43 @@ test('recording check then uncheck replays back to the unchecked state, not "on"
   await expect(tab.locator('[data-testid="rp-checkbox"]')).toBeChecked();
 
   const testItem = window.locator('.rp-test-item', { hasText: 'check uncheck' });
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
   await expect(tab.locator('[data-testid="rp-checkbox"]')).not.toBeChecked();
+});
+
+// ── Radios sharing id + name are recorded and replayed by value ────────────
+
+test('recording a radio that shares its id and name with another replays the same option, by value', async () => {
+  const urlPath = '/record/target.html';
+  await window.click('#urlbar');
+  await window.fill('#urlbar', fixtures.url(urlPath));
+  await window.press('#urlbar', 'Enter');
+  const tab = await getTabPage(app, urlPath);
+
+  await window.click('#consoleTabTests');
+  await window.click('#rpModeNewBtn');
+  await window.fill('#rpTestName', 'duplicate radio');
+  await window.click('#rpStartBtn');
+
+  await tab.check('input[value="False"]#rp_dup_radio');
+
+  const liveSteps = window.locator('#rpLiveSteps .rp-live-step');
+  await expect(liveSteps.last().locator('.rp-step-desc')).toHaveText('#rp_dup_radio[value="False"]');
+
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
+
+  // Select the *other* option first so replaying "Nee" is an observable change.
+  await tab.check('input[value="True"]#rp_dup_radio');
+
+  const testItem = window.locator('.rp-test-item', { hasText: 'duplicate radio' });
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
+  await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
+  await expect(tab.locator('input[value="False"]#rp_dup_radio')).toBeChecked();
+  await expect(tab.locator('input[value="True"]#rp_dup_radio')).not.toBeChecked();
 });
 
 // ── #242: a password field's saved value is never typed literally ──────────
@@ -179,21 +213,20 @@ test('recording a password field masks the saved step, and Run prompts for the r
 
   await tab.fill('[data-testid="rp-password"]', 'super-secret-value');
 
-  await window.click('#rpStopBtn');
   await expect(window.locator('#rpLiveSteps .rp-step-val')).toHaveText('[hidden]');
 
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
   const testItem = window.locator('.rp-test-item', { hasText: 'password field' });
-  await testItem.locator('.rp-test-expand').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpEditBtn');
   // The saved step's editable value field also never shows the real value —
   // rendered empty (masked), not the literal '[hidden]' text either.
-  await expect(window.locator('.rp-saved-steps input[placeholder*="hidden"]')).toHaveValue('');
-  // Collapse again — an expanded saved test renders its own .rp-live-step
-  // rows (renderSavedStepsHtml reuses that class), and later tests in this
-  // file query that class unscoped, assuming nothing is left expanded.
-  await testItem.locator('.rp-test-expand').click();
+  await expect(window.locator('#rpEditSteps input[placeholder*="hidden"]')).toHaveValue('');
+  await window.click('#rpEditDiscardBtn');
 
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
 
   // Run pauses on an inline prompt for the real value instead of running
   // straight through and typing the placeholder into the field.
@@ -246,7 +279,6 @@ test('deleting a step mid-recording keeps it removed as new steps keep arriving 
   const typesFinal = await liveSteps.locator('.rp-step-type').allTextContents();
   expect(typesFinal).toEqual(['fill', 'fill', 'click']);
 
-  await window.click('#rpStopBtn');
   await window.click('#rpDiscardBtn');
 });
 
@@ -278,14 +310,12 @@ test('a recording started on one tab keeps polling and stops on that tab, even i
   await tabA.fill('[data-testid="rp-input"]', 'StillTabA');
   await expect.poll(() => window.locator('.rp-live-step').count(), { timeout: 5_000 }).toBe(3);
 
-  await window.click('#rpStopBtn');
   const finalSteps = window.locator('.rp-live-step');
-  await expect(finalSteps).toHaveCount(3);
-  const values = await finalSteps.locator('.rp-step-val').allTextContents();
-  expect(values).toContain('FromTabA');
-  expect(values).toContain('StillTabA');
+  await expect(finalSteps.locator('.rp-step-val')).toHaveText(['FromTabA', 'StillTabA'], { timeout: 5_000 });
 
+  // Discard stops the recording on tab A (where it started), not the active tab B.
   await window.click('#rpDiscardBtn');
+  await expect(window.locator('#rpStartBtn')).toBeVisible();
 
   // Close tab B and restore tab A as active — otherwise this test leaves an
   // extra tab open (and B, not A, active), which makes getTabPage's
@@ -329,16 +359,17 @@ test('assert-attr passes when the expected value matches the live attribute', as
   await window.click('#rpStartBtn');
   await tab.fill('[data-testid="rp-input"]', 'Ada');
   await tab.click('[data-testid="rp-btn"]');
-  await window.click('#rpStopBtn');
 
   // The click handler sets data-status="clicked" on #rp-result — a real,
   // known attribute value to assert against.
   await addAssertAttrStep(1, '[data-testid="rp-result"]', 'data-status', 'clicked');
   await expect(window.locator('.rp-live-step[data-idx="2"]')).toContainText('assert-attr');
 
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
   const testItem = window.locator('.rp-test-item', { hasText: 'assert-attr passes' });
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
 });
 
@@ -355,13 +386,15 @@ test('assert-attr fails when the expected value does not match', async () => {
   await window.click('#rpStartBtn');
   await tab.fill('[data-testid="rp-input"]', 'Ada');
   await tab.click('[data-testid="rp-btn"]');
-  await window.click('#rpStopBtn');
 
   await addAssertAttrStep(1, '[data-testid="rp-result"]', 'data-status', 'not-the-real-value');
-  await window.click('#rpSaveBtn');
+  await expect(window.locator('.rp-live-step[data-idx="2"]')).toContainText('assert-attr');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   const testItem = window.locator('.rp-test-item', { hasText: 'assert-attr fails' });
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toContainText('Failed at step 3', { timeout: 10_000 });
 });
 
@@ -377,17 +410,18 @@ test('"Run N×" uses an inline number input with inline validation, not an OS pr
   await window.click('#consoleTabTests');
   await window.click('#rpModeSavedBtn');
   const testItem = window.locator('.rp-test-item', { hasText: 'fill and click' });
-  const repeatInput = testItem.locator('.rp-repeat-input');
+  await testItem.locator('.rp-test-select').click();
+  const repeatInput = window.locator('#rpRepeatInput');
   await expect(repeatInput).toHaveValue('10');
 
   await repeatInput.fill('0');
-  await testItem.locator('.rp-run-many').click();
+  await window.locator('#rpRunManyBtn').click();
   await expect(repeatInput).toHaveClass(/rp-input-invalid/);
   // No native dialog fired (the listener above would have thrown) and the
   // invalid class is the only observable effect — runTest() was never called.
 
   await repeatInput.fill('3');
-  await testItem.locator('.rp-run-many').click();
+  await window.locator('#rpRunManyBtn').click();
   await expect(repeatInput).not.toHaveClass(/rp-input-invalid/);
   await expect(window.locator('.rp-repeat-header')).toContainText('STABLE', { timeout: 15_000 });
   await expect(window.locator('.rp-repeat-summary')).toContainText('Runs: 3');
@@ -418,12 +452,13 @@ test('a repeated run resets page state between iterations instead of accumulatin
   await window.fill('#rpAssertVal', '1');
   await window.click('#rpAssertOk');
 
-  await window.click('#rpStopBtn');
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   const testItem = window.locator('.rp-test-item', { hasText: 'counter reset' });
-  await testItem.locator('.rp-repeat-input').fill('3');
-  await testItem.locator('.rp-run-many').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.locator('#rpRepeatInput').fill('3');
+  await window.locator('#rpRunManyBtn').click();
 
   await expect(window.locator('.rp-repeat-header')).toContainText('STABLE', { timeout: 15_000 });
   await expect(window.locator('.rp-repeat-summary')).toContainText('Passed: 3');
@@ -466,7 +501,6 @@ test('the assertion dialog shows inline validation instead of alert() for a miss
   await window.click('#rpAssertOk');
   await expect(window.locator('#rpAssertDlg')).toHaveCount(0);
 
-  await window.click('#rpStopBtn');
   await window.click('#rpDiscardBtn');
 });
 
@@ -480,7 +514,8 @@ test('step-by-step mode pauses after each step, highlights it, and Next advances
   await expect(testItem.locator('.rp-test-meta')).toHaveText('2 steps');
 
   await window.check('#rpStepModeToggle');
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
 
   // First step runs immediately on Run, then pauses — Next/Stop appear and
   // the just-run step is highlighted as current.
@@ -509,7 +544,8 @@ test('Stop ends step-by-step playback cleanly without running the remaining step
   const testItem = window.locator('.rp-test-item', { hasText: 'fill and click' });
 
   await window.check('#rpStepModeToggle');
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
 
   await expect(window.locator('#rpRunStatus')).toHaveText('Paused after step 1/2 — click Next to continue', { timeout: 10_000 });
   await window.click('#rpStopStepBtn');
@@ -528,8 +564,9 @@ test('step-by-step toggle has no effect on "Run N×" — repeat runs stay contin
   const testItem = window.locator('.rp-test-item', { hasText: 'fill and click' });
 
   await window.check('#rpStepModeToggle');
-  await testItem.locator('.rp-repeat-input').fill('2');
-  await testItem.locator('.rp-run-many').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.locator('#rpRepeatInput').fill('2');
+  await window.locator('#rpRunManyBtn').click();
 
   await expect(window.locator('.rp-repeat-header')).toContainText('STABLE', { timeout: 15_000 });
   await expect(window.locator('#rpStepControls')).toBeHidden();
@@ -551,12 +588,11 @@ test('recorded steps show a confidence dot that turns red after navigating away,
   await window.click('#rpStartBtn');
   await tab.fill('[data-testid="rp-input"]', 'Ada');
   await tab.click('[data-testid="rp-btn"]');
-  await window.click('#rpStopBtn');
 
   // Both recorded selectors ([data-testid="rp-input"] and [...="rp-btn"]) are
   // unique on the page they were recorded against.
   const dots = window.locator('#rpLiveSteps .rp-confidence-dot');
-  await expect(dots).toHaveCount(2);
+  await expect(dots).toHaveCount(2, { timeout: 5_000 });
   await expect(dots.nth(0)).toHaveClass(/rp-confidence-green/, { timeout: 5_000 });
   await expect(dots.nth(1)).toHaveClass(/rp-confidence-green/);
   await expect(dots.nth(0)).toHaveAttribute('title', /unique and reliable/);
@@ -577,7 +613,7 @@ test('recorded steps show a confidence dot that turns red after navigating away,
 
 // ── Editing and deleting steps of a saved test (#162) ───────────────────────
 
-test('a saved test can be expanded to show its steps with type, selector and value', async () => {
+test('selecting a saved test shows it in Run view, and Edit opens its steps with type, selector and value', async () => {
   const urlPath = '/record/target.html';
   await window.click('#urlbar');
   await window.fill('#urlbar', fixtures.url(urlPath));
@@ -590,42 +626,68 @@ test('a saved test can be expanded to show its steps with type, selector and val
   await window.click('#rpStartBtn');
   await tab.fill('[data-testid="rp-input"]', 'Ada');
   await tab.click('[data-testid="rp-btn"]');
-  await window.click('#rpStopBtn');
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   const testItem = window.locator('.rp-test-item', { hasText: 'editable steps target' });
   await expect(testItem).toBeVisible();
-  await expect(testItem.locator('.rp-saved-steps')).toHaveCount(0);
+  await expect(window.locator('#rpEditView')).toBeHidden();
+  await expect(window.locator('#rpRunView')).toBeVisible();
+  await expect(window.locator('#rpStepsList .rp-step-row')).toHaveCount(2);
+  // In Saved recordings the top toolbar holds the selected test's controls, not Start.
+  await expect(window.locator('#rpStartBtn')).toBeHidden();
+  await expect(window.locator('#rpRunControls')).toBeVisible();
+  await expect(window.locator('#rpEditControls')).toBeHidden();
 
-  await testItem.locator('.rp-test-expand').click();
-  const rows = testItem.locator('.rp-saved-steps .rp-live-step');
+  await window.click('#rpEditBtn');
+  await expect(window.locator('#rpEditView')).toBeVisible();
+  await expect(window.locator('#rpRunView')).toBeHidden();
+  await expect(window.locator('#rpRunControls')).toBeHidden();
+  await expect(window.locator('#rpEditControls')).toBeVisible();
+  await expect(window.locator('#rpEditName')).toHaveValue('editable steps target');
+  // The editor sits in the right-hand area, beside the saved list.
+  const listBox = (await window.locator('#rpSavedCol').boundingBox())!;
+  const editBox = (await window.locator('#rpEditView').boundingBox())!;
+  expect(editBox.x).toBeGreaterThan(listBox.x + listBox.width - 1);
+  const rows = window.locator('#rpEditSteps .rp-live-step');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator('.rp-step-type')).toHaveValue('fill');
   await expect(rows.nth(0).locator('.rp-step-desc')).toHaveValue('[data-testid="rp-input"]');
   await expect(rows.nth(0).locator('.rp-step-val')).toHaveValue('Ada');
   await expect(rows.nth(1).locator('.rp-step-type')).toHaveValue('click');
   await expect(rows.nth(1).locator('.rp-step-desc')).toHaveValue('[data-testid="rp-btn"]');
+  await window.click('#rpEditDiscardBtn');
 });
 
 test('editing a step\'s selector inline breaks the run, and correcting it fixes the run — without duplicating the saved test', async () => {
   await window.click('#consoleTabTests');
   await window.click('#rpModeSavedBtn');
   const testItem = window.locator('.rp-test-item', { hasText: 'editable steps target' });
-  const selectorInput = testItem.locator('.rp-saved-steps .rp-live-step').nth(0).locator('.rp-step-desc');
+  const selectorInput = window.locator('#rpEditSteps .rp-live-step').nth(0).locator('.rp-step-desc');
 
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpEditBtn');
   await selectorInput.fill('[data-testid="does-not-exist"]');
   await selectorInput.blur();
+  await window.click('#rpEditSaveBtn');
 
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toContainText('Failed at step 1', { timeout: 15_000 });
+  // Running swaps the editor for the run results.
+  await expect(window.locator('#rpEditView')).toBeHidden();
 
   // Editing in place must not create a second entry for the same test.
   await expect(window.locator('.rp-test-item', { hasText: 'editable steps target' })).toHaveCount(1);
 
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpEditBtn');
   await selectorInput.fill('[data-testid="rp-input"]');
   await selectorInput.blur();
+  await window.click('#rpEditSaveBtn');
 
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
 });
 
@@ -633,12 +695,16 @@ test('a failed step renders a click-to-enlarge thumbnail and a readable error li
   await window.click('#consoleTabTests');
   await window.click('#rpModeSavedBtn');
   const testItem = window.locator('.rp-test-item', { hasText: 'editable steps target' });
-  const selectorInput = testItem.locator('.rp-saved-steps .rp-live-step').nth(0).locator('.rp-step-desc');
+  const selectorInput = window.locator('#rpEditSteps .rp-live-step').nth(0).locator('.rp-step-desc');
 
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpEditBtn');
   await selectorInput.fill('[data-testid="does-not-exist"]');
   await selectorInput.blur();
+  await window.click('#rpEditSaveBtn');
 
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toContainText('Failed at step 1', { timeout: 15_000 });
 
   // The error is its own readable line, not just squeezed into the status
@@ -666,8 +732,11 @@ test('a failed step renders a click-to-enlarge thumbnail and a readable error li
   await expect(window.locator('#imageOverlay')).not.toHaveClass(/open/);
 
   // Restore the step — later tests reuse this same saved test.
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpEditBtn');
   await selectorInput.fill('[data-testid="rp-input"]');
   await selectorInput.blur();
+  await window.click('#rpEditSaveBtn');
 });
 
 test('deleting a step from a saved test updates the step count and the removed action no longer executes', async () => {
@@ -687,13 +756,20 @@ test('deleting a step from a saved test updates the step count and the removed a
   const testItem = window.locator('.rp-test-item', { hasText: 'editable steps target' });
   await expect(testItem.locator('.rp-test-meta')).toHaveText('2 steps');
 
-  const clickStepRow = testItem.locator('.rp-saved-steps .rp-live-step').nth(1);
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpEditBtn');
+  const clickStepRow = window.locator('#rpEditSteps .rp-live-step').nth(1);
   await clickStepRow.locator('.rp-saved-step-del').click();
+  await expect(window.locator('#rpEditSteps .rp-live-step')).toHaveCount(1);
+  // Nothing is written until Save.
+  await expect(testItem.locator('.rp-test-meta')).toHaveText('2 steps');
+  await window.click('#rpEditSaveBtn');
 
   await expect(testItem.locator('.rp-test-meta')).toHaveText('1 steps');
-  await expect(testItem.locator('.rp-saved-steps .rp-live-step')).toHaveCount(1);
+  await expect(window.locator('#rpStepsList .rp-step-row')).toHaveCount(1);
 
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
 
   // The fill step still ran (the input carries the recorded value)...
@@ -706,24 +782,30 @@ test('deleting a step from a saved test updates the step count and the removed a
 
 // ── Column layout (#183) ────────────────────────────────────────────────────
 
-test('the tab shows one mode at a time: New recording full width, or Saved recordings beside the run view (#350)', async () => {
+test('the panel fills the console width: New recording is the live steps full width, Saved recordings is a ~20% list beside the steps (#350)', async () => {
   await window.click('#consoleTabTests');
   await expect(window.locator('#rpModeSeg .seg-btn')).toHaveText(['New recording', 'Saved recordings']);
 
   await window.click('#rpModeNewBtn');
   await expect(window.locator('#rpModeNewBtn')).toHaveAttribute('aria-pressed', 'true');
-  await expect(window.locator('#rpRecordCol')).toBeVisible();
   await expect(window.locator('#rpSavedCol')).toBeHidden();
-  await expect(window.locator('.rp-main')).toBeHidden();
-  const panelBox  = (await window.locator('#testsPanel').boundingBox())!;
-  const recordBox = (await window.locator('#rpRecordCol').boundingBox())!;
-  expect(recordBox.width).toBeGreaterThan(panelBox.width * 0.9);
+  await expect(window.locator('#rpTestName')).toBeVisible(); // the name lives in the toolbar
+  await expect(window.locator('#rpLiveSteps')).toBeVisible();
+  const consoleBox = (await window.locator('#consolePanel').boundingBox())!;
+  const panelBox   = (await window.locator('#testsPanel').boundingBox())!;
+  expect(panelBox.width).toBeGreaterThan(consoleBox.width * 0.95);
+  const liveBox = (await window.locator('#rpLiveSteps').boundingBox())!;
+  expect(liveBox.width).toBeGreaterThan(panelBox.width * 0.9);
 
   await window.click('#rpModeSavedBtn');
-  await expect(window.locator('#rpRecordCol')).toBeHidden();
+  await expect(window.locator('#rpTestName')).toBeHidden();
+  await expect(window.locator('#rpLiveSteps')).toBeHidden();
   const savedBox = (await window.locator('#rpSavedCol').boundingBox())!;
   const mainBox  = (await window.locator('.rp-main').boundingBox())!;
   expect(savedBox.x).toBeLessThan(mainBox.x);
+  expect(savedBox.width).toBeGreaterThan(panelBox.width * 0.15);
+  expect(savedBox.width).toBeLessThan(panelBox.width * 0.25);
+  expect(mainBox.x + mainBox.width).toBeGreaterThan(panelBox.x + panelBox.width - 2);
   await expect(window.locator('#rpSplitter1')).toHaveCount(0);
 });
 
@@ -753,7 +835,7 @@ test('dragging the splitter resizes the Replay tests column, clamped at its mini
   await window.mouse.up();
 
   const clamped = (await savedCol.boundingBox())!;
-  expect(clamped.width).toBeGreaterThanOrEqual(280);
+  expect(clamped.width).toBeGreaterThanOrEqual(179);
   expect(clamped.width).toBeLessThan(afterShrink.width);
 });
 
@@ -785,11 +867,11 @@ test('column widths persist across a restart', async () => {
   await expect.poll(() => {
     try {
       const raw = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
-      return raw?.recordPlaybackColumnWidths?.saved;
+      return raw?.recordPlaybackListWidthPct;
     } catch {
       return undefined;
     }
-  }, { timeout: 5_000 }).not.toBeUndefined();
+  }, { timeout: 5_000 }).toBeGreaterThan(20); // dragged wider than the 20% default
   await app1.close();
 
   const app2 = await electron.launch({ args: [`--user-data-dir=${userDataDir}`, MAIN_PATH] });
@@ -822,8 +904,8 @@ test('playback of a fill step reaches a React-style controlled input, not just t
   await window.fill('#rpTestName', 'controlled input fill');
   await window.click('#rpStartBtn');
   await tab.fill('#controlledInput', 'Grace');
-  await window.click('#rpStopBtn');
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   // Reset the field (a raw DOM assignment, bypassing the tracked setter, so
   // this reset itself doesn't count as an onChange) before replaying.
@@ -833,7 +915,8 @@ test('playback of a fill step reaches a React-style controlled input, not just t
   });
 
   const testItem = window.locator('.rp-test-item', { hasText: 'controlled input fill' });
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
 
   // The naive `el.value = x` playback used to leave the DOM showing the new
@@ -868,15 +951,14 @@ test('a click that fires immediately on a fast-loading page right after navigati
   await tab.waitForURL(/nav-target\.html/);
   await expect(tab.locator('[data-testid="nav-target-result"]')).toHaveAttribute('data-status', 'clicked');
 
-  await window.click('#rpStopBtn');
-
   // Two clicks: the nav-triggering click on the source page, and the
   // self-fired click on the target page — nothing lost in between.
   const liveSteps = window.locator('#rpLiveSteps .rp-live-step');
-  await expect(liveSteps).toHaveCount(2);
+  await expect(liveSteps).toHaveCount(2, { timeout: 5_000 });
   await expect(liveSteps.nth(1).locator('.rp-step-desc')).toHaveText('[data-testid="nav-target-btn"]');
 
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   // Reset the target's observable state and replay from the top (source
   // page) so a pass is a real effect of Run, not a leftover from recording.
@@ -886,7 +968,8 @@ test('a click that fires immediately on a fast-loading page right after navigati
   await tab.waitForURL(new RegExp(sourcePath.replace('/', '\\/')));
 
   const testItem = window.locator('.rp-test-item', { hasText: 'fast navigation' });
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
 });
 
@@ -909,10 +992,10 @@ test('a click inside a same-origin iframe is recorded with frame context and rep
 
   await iframe.locator('[data-testid="rp-iframe-btn"]').click();
 
-  await window.click('#rpStopBtn');
-  await expect(window.locator('#rpLiveSteps .rp-live-step')).toHaveCount(1);
+  await expect(window.locator('#rpLiveSteps .rp-live-step')).toHaveCount(1, { timeout: 5_000 });
 
-  await window.click('#rpSaveBtn');
+  await window.click('#rpStopSaveBtn');
+  await window.click('#rpEditDiscardBtn'); // Stop and save opens the new test in Edit view
 
   // Reload the host page so the iframe's observable state is back to idle —
   // a pass below is only meaningful if Run genuinely re-fires the click.
@@ -923,7 +1006,8 @@ test('a click inside a same-origin iframe is recorded with frame context and rep
   await expect(iframe.locator('[data-testid="rp-iframe-result"]')).toHaveAttribute('data-status', 'idle');
 
   const testItem = window.locator('.rp-test-item', { hasText: 'iframe click' });
-  await testItem.locator('.rp-run-once').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpRunBtn');
   // A frame-unaware playback would run buildPlaybackScript's generated JS
   // against the main frame, where [data-testid="rp-iframe-btn"] doesn't
   // exist at all — that would fail with "Element not found", not silently
@@ -968,19 +1052,20 @@ test('Cancel stops a run in progress between runs, and the Run buttons re-enable
   await window.click('#rpModeSavedBtn');
   const testItem = window.locator('.rp-test-item', { hasText: 'cancel test 274' });
   await expect(testItem).toBeVisible();
-  await testItem.locator('.rp-repeat-input').fill('15');
-  await testItem.locator('.rp-run-many').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.locator('#rpRepeatInput').fill('15');
+  await window.locator('#rpRunManyBtn').click();
 
   // Each run takes ~800ms+ (navigate + click + wait for the delayed fetch) —
   // long enough that a couple of runs are still ahead of this.
   await window.waitForTimeout(1800);
-  await expect(testItem.locator('.rp-run-once')).toBeDisabled();
+  await expect(window.locator('#rpRunBtn')).toBeDisabled();
   await window.click('#rpCancelBtn');
 
   await expect(window.locator('#rpRunStatus')).toContainText('Cancelled', { timeout: 10_000 });
   await expect(window.locator('#rpCancelBtn')).toBeHidden();
-  await expect(testItem.locator('.rp-run-once')).toBeEnabled();
-  await expect(testItem.locator('.rp-run-many')).toBeEnabled();
+  await expect(window.locator('#rpRunBtn')).toBeEnabled();
+  await expect(window.locator('#rpRunManyBtn')).toBeEnabled();
 });
 
 test('clicking Run twice quickly only starts one run — Run/Run N× stay disabled for its duration (#274)', async () => {
@@ -989,8 +1074,9 @@ test('clicking Run twice quickly only starts one run — Run/Run N× stay disabl
   const testItem = window.locator('.rp-test-item', { hasText: 'cancel test 274' });
   await expect(testItem).toBeVisible();
 
-  const runBtn = testItem.locator('.rp-run-once');
-  const runManyBtn = testItem.locator('.rp-run-many');
+  await testItem.locator('.rp-test-select').click();
+  const runBtn = window.locator('#rpRunBtn');
+  const runManyBtn = window.locator('#rpRunManyBtn');
   await runBtn.click();
 
   // Still mid-run (the fixture's own fetch delay keeps a single run above
@@ -1017,7 +1103,8 @@ test('exporting a saved test and importing it back round-trips its steps (#274)'
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
   }, tmpPath);
-  await testItem.locator('.rp-export-test').click();
+  await testItem.locator('.rp-test-select').click();
+  await window.click('#rpExportBtn');
   await expect.poll(() => fs.existsSync(tmpPath), { timeout: 5_000 }).toBe(true);
 
   const exported = JSON.parse(fs.readFileSync(tmpPath, 'utf-8'));
@@ -1072,33 +1159,41 @@ test('Start switches to New recording and a recording survives switching modes (
   await expect(window.locator('#rpRecordCol')).toBeHidden();
   await window.click('#rpModeNewBtn');
   await window.click('#rpStartBtn');
-  await expect(window.locator('#rpStopBtn')).toBeEnabled();
+  await expect(window.locator('#rpStopSaveBtn')).toBeVisible();
   await window.click('#rpModeSavedBtn');
   await expect(window.locator('#rpToolbarStatus')).toContainText('Recording');
   await window.click('#rpModeNewBtn');
-  await expect(window.locator('#rpStopBtn')).toBeEnabled();
-  await window.click('#rpStopBtn');
+  await expect(window.locator('#rpStopSaveBtn')).toBeVisible();
+  await window.click('#rpDiscardBtn');
 });
 
-// The Record → Assert → Save → Run stepper follows the recorder's state.
-test('the Record stepper highlights Assert while recording and moves on after Stop', async () => {
+// The toolbar under the New/Saved switch is the recorder's only set of controls.
+test('the toolbar sits under the mode switch and swaps Start for Add assertion, Discard and Stop and save while recording', async () => {
   await window.click('#consoleTabTests');
   await window.click('#rpModeNewBtn');
-  const current = window.locator('#rpFlowSteps .flow-step.current .flow-step-label');
-  await expect(window.locator('#rpFlowSteps .flow-step-label')).toHaveText(['Record', 'Assert', 'Save', 'Run']);
+  await expect(window.locator('#rpFlowSteps')).toHaveCount(0);
+  const modeBox = (await window.locator('#rpModeSeg').boundingBox())!;
+  const barBox  = (await window.locator('#rpToolbar').boundingBox())!;
+  expect(barBox.y).toBeGreaterThanOrEqual(modeBox.y + modeBox.height - 1);
+
+  await expect(window.locator('#rpStartBtn')).toBeVisible();
+  await expect(window.locator('#rpAddAssertBtn')).toBeHidden();
+  await expect(window.locator('#rpDiscardBtn')).toBeHidden();
+  await expect(window.locator('#rpStopSaveBtn')).toBeHidden();
 
   await window.click('#rpStartBtn');
-  await expect(current).toHaveText('Assert');
-  await expect(window.locator('#rpFlowSteps .flow-step.done .flow-step-label')).toHaveText(['Record']);
+  await expect(window.locator('#rpStartBtn')).toBeHidden();
+  await expect(window.locator('#rpAddAssertBtn')).toBeVisible();
+  await expect(window.locator('#rpDiscardBtn')).toBeVisible();
+  await expect(window.locator('#rpStopSaveBtn')).toBeVisible();
 
-  await window.click('#rpStopBtn');
-  await expect(current).not.toHaveText('Assert');
-  // Nothing was recorded, so there is nothing to discard (a click would wait for the button to enable).
-  await expect(window.locator('#rpDiscardBtn')).toBeDisabled();
+  await window.click('#rpDiscardBtn');
+  await expect(window.locator('#rpStartBtn')).toBeVisible();
+  await expect(window.locator('#rpStopSaveBtn')).toBeHidden();
+  await expect(window.locator('#rpToolbarStatus')).not.toContainText('Recording');
 });
 
-// #358: the Run step runs the just-saved test.
-test('after Save the stepper\'s Run latest runs the new test', async () => {
+test('Stop and save opens the new test in Edit view; Discard changes drops edits and Save keeps them', async () => {
   const urlPath = '/record/target.html';
   await window.click('#urlbar');
   await window.fill('#urlbar', fixtures.url(urlPath));
@@ -1106,18 +1201,67 @@ test('after Save the stepper\'s Run latest runs the new test', async () => {
   const tab = await getTabPage(app, urlPath);
 
   await window.click('#consoleTabTests');
-  await window.click('#rpModeNewBtn');
-  await window.fill('#rpTestName', 'run latest from stepper');
   await window.click('#rpStartBtn');
+  await window.fill('#rpTestName', 'edit view assertion');
   await tab.click('[data-testid="rp-btn"]');
-  await window.click('#rpStopBtn');
-  await window.click('#rpSaveBtn');
+  await expect(window.locator('#rpLiveSteps .rp-live-step')).toHaveCount(1, { timeout: 5_000 });
+  await window.click('#rpStopSaveBtn');
 
-  await expect(window.locator('.rp-test-item', { hasText: 'run latest from stepper' })).toBeVisible();
+  // Straight into Edit view for the test just saved, selected in the list.
+  const testItem = window.locator('.rp-test-item', { hasText: 'edit view assertion' });
+  await expect(window.locator('#rpEditView')).toBeVisible();
+  await expect(window.locator('#rpEditName')).toHaveValue('edit view assertion');
+  await expect(testItem.locator('.rp-test-select')).toHaveAttribute('aria-pressed', 'true');
+  await expect(window.locator('#rpEditSteps .rp-live-step')).toHaveCount(1);
 
-  const runBtn = window.locator('#rpFlowSteps .flow-step.current .flow-step-btn');
-  await expect(runBtn).toHaveText('Run latest');
-  await runBtn.click();
+  const addAssertion = async () => {
+    await window.click('#rpEditAddAssertBtn');
+    // The page view paints above the app's own HTML, so while the menu and
+    // dialog are open it is swapped for a snapshot — otherwise they'd sit
+    // under the page wherever they overlap it.
+    await expect(window.locator('#pageSnapshot')).toBeVisible();
+    await window.locator('.rp-assert-menu-item', { hasText: 'Assert: element contains text' }).click();
+    await expect(window.locator('#pageSnapshot')).toBeVisible();
+    await window.fill('#rpAssertSel', '[data-testid="rp-counter"]');
+    await window.fill('#rpAssertVal', '1');
+    await window.click('#rpAssertOk');
+    await expect(window.locator('#rpEditSteps .rp-live-step')).toHaveCount(2);
+    await expect(window.locator('#pageSnapshot')).toBeHidden();
+  };
+
+  // While editing, picking another test is blocked rather than losing the edit.
+  await addAssertion();
+  const other = window.locator('.rp-test-item', { hasText: 'fill and click' }).first();
+  await other.locator('.rp-test-select').click();
+  await expect(window.locator('#rpIoStatus')).toHaveText('Save or discard your changes first');
+  await expect(window.locator('#rpEditView')).toBeVisible();
+
+  // Discard changes: back to Run view, nothing saved.
+  await window.click('#rpEditDiscardBtn');
+  await expect(window.locator('#rpEditView')).toBeHidden();
   await expect(window.locator('#rpRunView')).toBeVisible();
-  await expect(window.locator('#rpRunStatus')).toHaveText('All steps passed ✓', { timeout: 10_000 });
+  await expect(testItem.locator('.rp-test-meta')).toHaveText('1 steps');
+  await expect(window.locator('#rpStepsList .rp-step-row')).toHaveCount(1);
+
+  // Edit → add → Save: persisted and shown in Run view.
+  await window.click('#rpEditBtn');
+  await addAssertion();
+  await expect(window.locator('#rpEditSteps .rp-live-step').nth(1).locator('.rp-step-type')).toHaveValue('assert-text');
+  await window.fill('#rpEditName', 'edit view assertion renamed');
+  await window.click('#rpEditSaveBtn');
+  await expect(window.locator('#rpRunView')).toBeVisible();
+  const renamed = window.locator('.rp-test-item', { hasText: 'edit view assertion renamed' });
+  await expect(renamed.locator('.rp-test-meta')).toHaveText('2 steps');
+  await expect(window.locator('#rpRunTitle')).toHaveText('edit view assertion renamed');
+  await expect(window.locator('#rpStepsList .rp-step-row')).toHaveCount(2);
+
+  // Close returns to the placeholder and clears the selection.
+  await window.click('#rpCloseBtn');
+  await expect(window.locator('#rpTestView')).toBeHidden();
+  await expect(window.locator('#rpRunPlaceholder')).toBeVisible();
+  await expect(window.locator('#rpRunControls')).toBeHidden();
+  await expect(window.locator('#rpStartBtn')).toBeHidden();
+  await window.click('#rpModeNewBtn');
+  await expect(window.locator('#rpStartBtn')).toBeVisible();
+  await expect(renamed.locator('.rp-test-select')).toHaveAttribute('aria-pressed', 'false');
 });
