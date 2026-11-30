@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.169.2 — 2026-11-30
+
+### Other
+
+- Record splitter e2e works on CI's narrower window (e3131cb)
+
 ## v0.169.1 — 2026-11-30
 
 ### Fixes
