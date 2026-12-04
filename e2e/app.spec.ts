@@ -580,7 +580,7 @@ test('Settings modal has General / Tools / Shortcuts / About, with locked Networ
 
   await window.click('.settings-nav-btn[data-pane="features"]');
   await expect(window.locator('#settingsPaneTitle')).toHaveText('Tools');
-  await expect(window.locator('.set-tool-row')).toHaveCount(13);
+  await expect(window.locator('.set-tool-row')).toHaveCount(14);
   await expect(window.locator('.set-locked input')).toHaveCount(2);
   await expect(window.locator('.set-locked input').first()).toBeDisabled();
   await expect(window.locator('#consoleTabToggle-rules')).toBeAttached();

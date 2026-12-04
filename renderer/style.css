@@ -2604,3 +2604,27 @@ input.set-input[type="number"] { width: 90px; }
 .rule-badge.rule-kind-race    { background: var(--warn-surface);    color: var(--warn-strong); }
 #ruleCookieFields[hidden], #ruleMockDetails[hidden], #ruleRewriteDetails[hidden] { display: none; }
 #ruleMockDetails, #ruleRewriteDetails, #ruleCookieFields { display: flex; flex-direction: column; gap: 8px; }
+
+/* Tools panel (tools.js) */
+#toolsPanel { flex: 1; overflow: auto; display: none; flex-direction: column; font-size: 12px; color: var(--text-primary); }
+.tool-switch { padding: 8px 10px 0; }
+.tool-pane { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 12px; }
+.tool-pane[hidden] { display: none; }
+.tool-inputs { display: flex; gap: 8px; }
+.tool-field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); }
+.tool-field textarea, #toolTimeInput, #toolCodecMode { background: var(--bg-primary); color: var(--text-primary);
+  border: 1px solid var(--border-strong); border-radius: 4px; padding: 4px 6px; font: 12px/1.4 Consolas, monospace; }
+.tool-field textarea { height: 90px; resize: vertical; }
+#toolTimeInput { width: 320px; max-width: 100%; }
+.tool-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tool-note { color: var(--text-secondary); margin-bottom: 4px; }
+.tool-note.good { color: var(--success-strong); font-weight: 600; }
+.tool-note.bad { color: var(--error-strong); font-weight: 600; }
+.tool-out-title { color: var(--text-secondary); margin: 6px 0 2px; }
+.tool-out, .tool-diff { margin: 0; font: 12px/1.5 Consolas, monospace; border: 1px solid var(--border-color); border-radius: 4px; }
+.tool-out { padding: 6px 8px; white-space: pre-wrap; word-break: break-all; user-select: text; }
+.tool-diff { user-select: text; }
+.tool-diff mark { background: color-mix(in srgb, currentColor 22%, transparent); color: inherit; font-weight: 700; border-radius: 2px; }
+.tool-legend { margin-bottom: 4px; }
+.tool-legend span { padding: 0 4px; border-radius: 2px; margin-right: 6px; }
+.tool-inv { border: 1px dashed currentColor; border-radius: 2px; font-size: 10px; padding: 0 2px; margin: 0 1px; }

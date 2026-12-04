@@ -151,6 +151,7 @@
         <div class="console-tab-group" role="presentation">
           <button class="console-tab" id="consoleTabDiff" role="tab" aria-selected="false"><i class="icon-git-compare" aria-hidden="true"></i><span>Network diff</span></button>
           <button class="console-tab" id="consoleTabVR" role="tab" aria-selected="false"><i class="icon-scan-eye" aria-hidden="true"></i><span>UI diff</span></button>
+          <button class="console-tab" id="consoleTabTools" role="tab" aria-selected="false"><i class="icon-wrench" aria-hidden="true"></i><span>Tools</span></button>
         </div>
         <div class="console-tab-group" role="presentation">
           <button class="console-tab" id="consoleTabRules" role="tab" aria-selected="false"><i class="icon-replace" aria-hidden="true"></i><span>Rules</span></button>
@@ -248,6 +249,7 @@
       <div id="a11yPanel"></div>
       <div id="diffPanel"></div>
       <div id="vrPanel"></div>
+      <div id="toolsPanel"></div>
       <div id="spoofPanel"></div>
       <div id="securityPanel"></div>
       <div id="rulesPanel"></div>
@@ -387,6 +389,12 @@
               <div class="set-text"><div class="set-label">UI diff</div></div>
               <span class="set-group">Compare</span>
               <label class="toggle-switch"><input type="checkbox" id="consoleTabToggle-vr" checked data-tab-toggle="vr" aria-label="Show UI diff" /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="set-row set-tool-row">
+              <span class="set-tool-icon"><i class="icon-wrench" aria-hidden="true"></i></span>
+              <div class="set-text"><div class="set-label">Tools</div></div>
+              <span class="set-group">Compare</span>
+              <label class="toggle-switch"><input type="checkbox" id="consoleTabToggle-tools" checked data-tab-toggle="tools" aria-label="Show Tools" /><span class="toggle-slider"></span></label>
             </div>
             <div class="set-row set-tool-row">
               <span class="set-tool-icon"><i class="icon-replace" aria-hidden="true"></i></span>

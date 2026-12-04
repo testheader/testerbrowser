@@ -2,6 +2,7 @@
 import { loadStoragePanel, stopStorageAutoRefreshPolling, resumeStorageAutoRefreshIfOn } from './storage.js';
 import { initA11y, disableA11yHover, disableA11yFocusOrder } from './a11y.js';
 import { initDiff } from './diff.js';
+import { initTools } from './tools.js';
 import { initVR, refreshVR } from './visual-regression.js';
 import { initSpoof, refreshSpoofStatus } from './emulation.js';
 import { initSecurity } from './security.js';
@@ -18,7 +19,7 @@ import { isConsolePanelMinimized, expandConsolePanel } from './layout.js';
 // applyConsoleTabVisibility() (#285 — Settings → Features tab toggles).
 const CONSOLE_TAB_BUTTONS = {
   console: 'consoleTabConsole', network: 'consoleTabNetwork', storage: 'consoleTabStorage',
-  a11y: 'consoleTabA11y', diff: 'consoleTabDiff', vr: 'consoleTabVR', spoof: 'consoleTabSpoof',
+  a11y: 'consoleTabA11y', diff: 'consoleTabDiff', vr: 'consoleTabVR', tools: 'consoleTabTools', spoof: 'consoleTabSpoof',
   security: 'consoleTabSecurity', rules: 'consoleTabRules',
   jira: 'consoleTabJira', tests: 'consoleTabTests', follow: 'consoleTabFollow', debuglog: 'consoleTabDebugLog',
 };
@@ -62,6 +63,7 @@ export function switchConsoleTab(tab) {
   document.getElementById('a11yPanel').style.display            = tab === 'a11y'     ? 'flex'  : 'none';
   document.getElementById('diffPanel').style.display            = tab === 'diff'     ? 'flex'  : 'none';
   document.getElementById('vrPanel').style.display              = tab === 'vr'       ? 'flex'  : 'none';
+  document.getElementById('toolsPanel').style.display           = tab === 'tools'    ? 'flex'  : 'none';
   document.getElementById('spoofPanel').style.display           = tab === 'spoof'    ? 'flex'  : 'none';
   document.getElementById('securityPanel').style.display        = tab === 'security' ? 'flex'  : 'none';
   document.getElementById('rulesPanel').style.display           = tab === 'rules'      ? 'flex'  : 'none';
@@ -76,6 +78,7 @@ export function switchConsoleTab(tab) {
   if (tab === 'a11y') { initA11y(); }
   if (tab === 'spoof') { initSpoof(); refreshSpoofStatus(); }
   if (tab === 'security') initSecurity();
+  if (tab === 'tools') initTools();
   if (tab === 'rules') initRules();
   if (tab === 'jira') initJira();
   if (tab === 'tests') initRecordPlayback();
@@ -91,6 +94,7 @@ export function initConsoleTabs() {
   document.getElementById('consoleTabA11y').addEventListener('click', () => switchConsoleTab('a11y'));
   document.getElementById('consoleTabDiff').addEventListener('click', () => { switchConsoleTab('diff'); initDiff(); });
   document.getElementById('consoleTabVR').addEventListener('click', () => { switchConsoleTab('vr'); initVR(); refreshVR(); });
+  document.getElementById('consoleTabTools').addEventListener('click', () => switchConsoleTab('tools'));
   document.getElementById('consoleTabSpoof').addEventListener('click', () => switchConsoleTab('spoof'));
   document.getElementById('consoleTabSecurity').addEventListener('click', () => switchConsoleTab('security'));
   document.getElementById('consoleTabRules').addEventListener('click', () => switchConsoleTab('rules'));

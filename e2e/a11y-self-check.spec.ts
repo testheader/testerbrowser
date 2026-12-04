@@ -116,7 +116,7 @@ test('toggling the theme changes the --tb-surface token (#293)', async () => {
 // Gotchas), scanning each one once it's the visible panel.
 const CONSOLE_TABS = [
   'consoleTabConsole', 'consoleTabNetwork', 'consoleTabStorage', 'consoleTabA11y',
-  'consoleTabDiff', 'consoleTabVR', 'consoleTabSpoof', 'consoleTabSecurity',
+  'consoleTabDiff', 'consoleTabVR', 'consoleTabTools', 'consoleTabSpoof', 'consoleTabSecurity',
   'consoleTabRules', 'consoleTabJira', 'consoleTabTests',
   'consoleTabFollow', 'consoleTabDebugLog',
 ];
@@ -144,7 +144,7 @@ test('tool tabs are grouped in the specced order, in sentence case (#296)', asyn
   const ids = await window.evaluate(() => [...document.querySelectorAll('#consoleTabsStrip .console-tab')].map((t) => t.id));
   expect(ids).toEqual([
     'consoleTabNetwork', 'consoleTabConsole', 'consoleTabStorage', 'consoleTabA11y', 'consoleTabSecurity',
-    'consoleTabDiff', 'consoleTabVR',
+    'consoleTabDiff', 'consoleTabVR', 'consoleTabTools',
     'consoleTabRules', 'consoleTabSpoof',
     'consoleTabTests', 'consoleTabFollow',
     'consoleTabJira', 'consoleTabDebugLog',

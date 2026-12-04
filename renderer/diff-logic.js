@@ -390,18 +390,23 @@ export function bodyTextForDiff(body) {
 // common head/tail is trimmed) return tooLarge: true and the first
 // differing line number instead.
 //   line types: ' ' unchanged, '-' only in A, '+' only in B, 'gap'
-export function lineDiff(textA, textB, { context = 2, maxLines = 300, maxCells = 4_000_000 } = {}) {
+export function lineDiff(textA, textB, { context = 2, maxLines = 300, maxCells = 4_000_000, key = (line) => line } = {}) {
   const a = String(textA).split('\n');
   const b = String(textB).split('\n');
 
+  // `key` decides what counts as equal; the original lines are what is returned.
+  const ka = a.map(key);
+  const kb = b.map(key);
   let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  while (start < a.length && start < b.length && ka[start] === kb[start]) start++;
   let endA = a.length;
   let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  while (endA > start && endB > start && ka[endA - 1] === kb[endB - 1]) { endA--; endB--; }
 
   const midA = a.slice(start, endA);
   const midB = b.slice(start, endB);
+  const keyA = ka.slice(start, endA);
+  const keyB = kb.slice(start, endB);
   const n = midA.length;
   const m = midB.length;
   if (n === 0 && m === 0) return { lines: [], identical: true, truncated: false, tooLarge: false };
@@ -414,7 +419,7 @@ export function lineDiff(textA, textB, { context = 2, maxLines = 300, maxCells =
   const dp = new Uint32Array((n + 1) * w);
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      dp[i * w + j] = midA[i] === midB[j]
+      dp[i * w + j] = keyA[i] === keyB[j]
         ? dp[(i + 1) * w + j + 1] + 1
         : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
     }
@@ -425,7 +430,7 @@ export function lineDiff(textA, textB, { context = 2, maxLines = 300, maxCells =
   let i = 0;
   let j = 0;
   while (i < n || j < m) {
-    if (i < n && j < m && midA[i] === midB[j]) { all.push({ type: ' ', text: midA[i] }); i++; j++; }
+    if (i < n && j < m && keyA[i] === keyB[j]) { all.push({ type: ' ', text: midA[i] }); i++; j++; }
     else if (i < n && (j >= m || dp[(i + 1) * w + j] >= dp[i * w + j + 1])) { all.push({ type: '-', text: midA[i] }); i++; }
     else { all.push({ type: '+', text: midB[j] }); j++; }
   }

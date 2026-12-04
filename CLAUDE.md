@@ -276,7 +276,9 @@ carry extra data) and stay as their own branches in both
 
 The console panel sits fixed at the bottom of the window. Height is drag-resizable. `layout:setConsoleHeight(0)` tells the main process to give the BrowserView the full height (console hidden).
 
-**Tab strip** — 13 tabs in five groups (Inspect: Network, Console, Storage, A11y, Security · Compare: Network diff `#consoleTabDiff`, UI diff `#consoleTabVR` · Simulate: Rules, Spoof · Automate: Record `#consoleTabTests`, Follow · Connect: Jira, Debug log). Tab IDs are unchanged from before the redesign; labels are sentence case. Which tabs show is set in Settings → Tools (`consoleTabToggle-*`; Network and Console are locked on). Console, A11y and Security carry a count badge (`tab-badges.js`).
+**Tab strip** — 14 tabs in five groups (Inspect: Network, Console, Storage, A11y, Security · Compare: Network diff `#consoleTabDiff`, UI diff `#consoleTabVR`, Tools `#consoleTabTools` · Simulate: Rules, Spoof · Automate: Record `#consoleTabTests`, Follow · Connect: Jira, Debug log). Tab IDs are unchanged from before the redesign; labels are sentence case. Which tabs show is set in Settings → Tools (`consoleTabToggle-*`; Network and Console are locked on). Console, A11y and Security carry a count badge (`tab-badges.js`).
+
+**Tools panel** (`tools.js`, `tools-logic.js`, `#toolsPanel`) — Compare, JSON, Decode / encode, Inspector and Timestamp behind one switcher. Renderer only: no IPC, nothing saved. Compare and JSON reuse `lineDiff` (its `key` option backs the ignore toggles). JSON uses its own parser so large numbers are not rounded and errors have a line and column.
 
 **Collapse** — the chevron at the right of the tab strip (`#consolePanelMinBtn`) collapses the panel to just the 39px tab strip (`layout.js`'s `applyMinimized()`, persisted in localStorage); clicking any tab while collapsed expands it. There is no panel-wide help button and panels carry no in-panel explanation text; an empty panel uses the shared `renderEmptyState()` (`empty-state.js`) with one call to action.
 
