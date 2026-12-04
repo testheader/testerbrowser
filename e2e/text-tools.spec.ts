@@ -29,13 +29,19 @@ test('compare reports identical, then shows a hidden-character difference', asyn
 
 test('the other tools answer, and inputs survive switching', async () => {
   await window.click('[data-tool="json"]');
-  await window.fill('#toolJsonA', '{"a":1,"b":2}');
-  await window.fill('#toolJsonB', '{"b":2,"a":1}');
-  await expect(window.locator('#toolJsonResult')).toContainText('Identical');
+  await window.fill('#toolJsonA', '{"user":{"name":"x"}}');
+  await expect(window.locator('#toolJsonResult')).toContainText('Valid JSON');
+  await window.locator('#toolJsonTree summary', { hasText: 'user' }).locator('.tool-meta').click();
+  await window.locator('#toolJsonTree .tool-key', { hasText: 'name' }).click();
+  await expect(window.locator('#toolJsonPath')).toHaveText('$.user.name');
 
   await window.click('[data-tool="codec"]');
   await window.fill('#toolCodecInput', 'aGVsbG8=');
   await expect(window.locator('#toolCodecResult pre')).toHaveText('hello');
+  // 1×1 PNG: the dimensions only appear if the image really rendered under the CSP.
+  await window.fill('#toolCodecInput', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+  await expect(window.locator('#toolCodecResult')).toContainText('image/png');
+  await expect(window.locator('#toolImageInfo')).toContainText('1 × 1 px');
 
   await window.click('[data-tool="inspect"]');
   await window.fill('#toolInspectInput', 'a​b');

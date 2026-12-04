@@ -1,16 +1,17 @@
 // Tools panel: paste-and-get-an-answer helpers. Everything runs here in the
 // renderer; nothing is sent anywhere or saved.
 import {
-  compareTexts, pairChangedLines, splitInvisibles, formatJson, compareJson,
-  base64Encode, base64Decode, urlEncode, urlDecode, decodeJwt, inspectText, convertTimestamp,
+  compareTexts, pairChangedLines, splitInvisibles, analyzeJson, jsonChildPath, decodeBase64Content,
+  base64Encode, urlEncode, urlDecode, decodeJwt, inspectText, convertTimestamp,
 } from './tools-logic.js';
 import { escHtml } from './utils.js';
 
 const MAX_LINE_CHARS = 4000;
 const MAX_FINDINGS = 500;
+const MAX_CHILDREN = 500;
 
 const TOOLS = [['compare', 'Compare'], ['json', 'JSON'], ['codec', 'Decode / encode'], ['inspect', 'Inspector'], ['time', 'Timestamp']];
-const CODECS = { b64d: base64Decode, b64e: base64Encode, urld: urlDecode, urle: urlEncode };
+const CODECS = { b64e: base64Encode, urld: urlDecode, urle: urlEncode };
 
 const area = (id, label, placeholder = '') =>
   `<label class="tool-field"><span>${label}</span><textarea id="${id}" spellcheck="false" placeholder="${placeholder}"></textarea></label>`;
@@ -23,11 +24,11 @@ const PANES = {
       <label><input type="checkbox" id="toolIgnoreCase" /> Ignore case</label>
     </div>
     <div id="toolCompareResult" aria-live="polite"></div>`,
-  json: `<div class="tool-inputs">${area('toolJsonA', 'JSON')}${area('toolJsonB', 'Compare with (optional)')}</div>
+  json: `<div class="tool-inputs">${area('toolJsonA', 'JSON')}</div>
     <div id="toolJsonResult" aria-live="polite"></div>`,
   codec: `<div class="tool-inputs">${area('toolCodecInput', 'Input')}</div>
     <div class="tool-bar"><label>Action <select id="toolCodecMode">
-      <option value="b64d">Base64 decode</option><option value="b64e">Base64 encode</option>
+      <option value="b64d">Base64 decode (text or image)</option><option value="b64e">Base64 encode</option>
       <option value="urld">URL decode</option><option value="urle">URL encode</option>
       <option value="jwt">JWT decode</option>
     </select></label></div>
@@ -86,28 +87,98 @@ function renderCompare() {
   show('toolCompareResult', note(r.viaOptions ? 'Identical when ignoring what is ticked above.' : 'Identical', 'good'));
 }
 
-function jsonError(r, name) {
-  const where = r.line ? ` at line ${r.line}, column ${r.column}` : '';
-  return note(`${name}: ${r.error}${where}.`, 'bad');
+// One row of the JSON tree. Containers build their children when first opened,
+// so a large document doesn't put every node in the DOM at once.
+function treeNode(node, key, path, open) {
+  const label = document.createElement('button');
+  label.type = 'button';
+  label.className = 'tool-key';
+  label.textContent = String(key);
+  label.title = path;
+  label.addEventListener('click', (e) => {
+    e.preventDefault();
+    byId('toolJsonPath').textContent = path;
+  });
+  const meta = document.createElement('span');
+  meta.className = 'tool-meta';
+  const children = node.items
+    ? node.items.map((n, i) => [i, n])
+    : node.entries?.map(([k, n]) => [JSON.parse(k), n]);
+
+  if (!children) {
+    const row = document.createElement('div');
+    row.className = 'tool-leaf';
+    const value = document.createElement('span');
+    value.className = 'tool-value';
+    value.textContent = node.raw.length > MAX_LINE_CHARS ? `${node.raw.slice(0, MAX_LINE_CHARS)}…` : node.raw;
+    meta.textContent = node.raw.startsWith('"') ? 'string' : node.raw === 'null' ? 'null'
+      : node.raw === 'true' || node.raw === 'false' ? 'boolean' : 'number';
+    row.append(label, value, meta);
+    return row;
+  }
+
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  const noun = node.items ? 'item' : 'key';
+  meta.textContent = `${node.items ? 'array' : 'object'}, ${children.length} ${noun}${children.length === 1 ? '' : 's'}`;
+  summary.append(label, meta);
+  details.append(summary);
+  let filled = false;
+  const fill = () => {
+    if (filled || !details.open) return;
+    filled = true;
+    details.append(...children.slice(0, MAX_CHILDREN).map(([k, n]) => treeNode(n, k, jsonChildPath(path, k), false)));
+    if (children.length > MAX_CHILDREN) {
+      const more = document.createElement('div');
+      more.className = 'tool-leaf tool-meta';
+      more.textContent = `… ${children.length - MAX_CHILDREN} more not shown`;
+      details.append(more);
+    }
+  };
+  details.addEventListener('toggle', fill);
+  details.open = open;
+  fill();
+  return details;
 }
 
 function renderJson() {
-  const a = val('toolJsonA');
-  const b = val('toolJsonB');
-  if (!a.trim()) return show('toolJsonResult', note('Paste JSON to validate and format it.'));
-  if (!b.trim()) {
-    const r = formatJson(a);
-    return show('toolJsonResult', r.ok ? note('Valid JSON', 'good') + output('Formatted', r.text) : jsonError(r, 'Invalid JSON'));
+  const input = val('toolJsonA');
+  if (!input.trim()) return show('toolJsonResult', note('Paste JSON to validate and inspect it.'));
+  const r = analyzeJson(input);
+  if (!r.ok) {
+    const where = r.line ? ` at line ${r.line}, column ${r.column}` : '';
+    return show('toolJsonResult', note(`Invalid JSON: ${r.error}${where}.`, 'bad'));
   }
-  const r = compareJson(a, b);
-  if (!r.ok) return show('toolJsonResult', jsonError(r, r.side === 'A' ? 'First input' : 'Second input'));
-  show('toolJsonResult', r.identical ? note('Identical (key order and formatting ignored)', 'good') : diffHtml(r.diff, 'first', 'second'));
+  const { objects, arrays, values, depth } = r.stats;
+  const dupes = r.duplicates.length
+    ? note(`Duplicate keys (only the last one is used by most parsers): ${r.duplicates.slice(0, 20).join(', ')}`, 'bad') : '';
+  show('toolJsonResult', `${note('Valid JSON', 'good')}${dupes}
+    ${note(`${objects} objects · ${arrays} arrays · ${values} values · depth ${depth}`)}
+    <div class="tool-note">Path: <code id="toolJsonPath">click a key</code></div>
+    <div class="tool-tree" id="toolJsonTree"></div>
+    <details class="tool-formatted"><summary>Formatted text</summary>${output('Formatted', r.text)}</details>`);
+  byId('toolJsonTree').append(treeNode(r.tree, '$', '$', true));
+}
+
+function showImage(r) {
+  show('toolCodecResult', `<div class="tool-note" id="toolImageInfo">${r.mime} · ${r.bytes} bytes</div>
+    <img class="tool-image" alt="Decoded image">`);
+  const img = /** @type {HTMLImageElement} */ (byId('toolCodecResult').querySelector('img'));
+  const info = byId('toolImageInfo');
+  img.addEventListener('load', () => { info.textContent += ` · ${img.naturalWidth} × ${img.naturalHeight} px`; });
+  img.addEventListener('error', () => { show('toolCodecResult', note(`Looks like ${r.mime}, but it is damaged or incomplete.`, 'bad')); });
+  img.src = r.dataUrl;
 }
 
 function renderCodec() {
   const input = val('toolCodecInput');
   const mode = val('toolCodecMode');
   if (!input) return show('toolCodecResult', '');
+  if (mode === 'b64d') {
+    const r = decodeBase64Content(input);
+    if (!r.ok) return show('toolCodecResult', note(r.error, 'bad'));
+    return r.kind === 'image' ? showImage(r) : show('toolCodecResult', output('Result', r.text));
+  }
   if (mode !== 'jwt') {
     const r = CODECS[mode](input);
     return show('toolCodecResult', r.ok ? output('Result', r.text) : note(r.error, 'bad'));
@@ -170,7 +241,11 @@ export function initTools() {
     const render = RENDERERS[pane.dataset.pane];
     let timer;
     pane.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 150); });
-    pane.addEventListener('change', render);
+    // Not for text fields: their change fires on blur, and redrawing then would
+    // collapse the JSON tree on the first click into it.
+    pane.addEventListener('change', (e) => {
+      if (/** @type {Element} */ (e.target).matches('select, input[type=checkbox]')) render();
+    });
     render();
   }
 

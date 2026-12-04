@@ -1,6 +1,6 @@
 import {
-  compareTexts, pairChangedLines, splitInvisibles, formatJson, compareJson,
-  base64Encode, base64Decode, urlDecode, decodeJwt, inspectText, convertTimestamp,
+  compareTexts, pairChangedLines, splitInvisibles, analyzeJson, jsonChildPath, decodeBase64Content,
+  base64Encode, urlDecode, decodeJwt, inspectText, convertTimestamp,
 } from '../../renderer/tools-logic.js';
 
 const NBSP = ' ';
@@ -49,33 +49,56 @@ describe('splitInvisibles', () => {
 
 describe('JSON', () => {
   it('pretty-prints without losing big numbers', () => {
-    expect(formatJson('{"id":12345678901234567890,"a":[]}').text)
+    expect(analyzeJson('{"id":12345678901234567890,"a":[]}').text)
       .toBe('{\n  "id": 12345678901234567890,\n  "a": []\n}');
   });
 
   it('points at the error', () => {
-    expect(formatJson('{\n  "a": 1,\n}')).toMatchObject({ ok: false, line: 3, column: 1 });
-    expect(formatJson('[1] x')).toMatchObject({ ok: false, line: 1, column: 5 });
+    expect(analyzeJson('{\n  "a": 1,\n}')).toMatchObject({ ok: false, line: 3, column: 1 });
+    expect(analyzeJson('[1] x')).toMatchObject({ ok: false, line: 1, column: 5 });
   });
 
-  it('ignores key order and formatting, not array order or large digits', () => {
-    expect(compareJson('{"a":1,"b":"\\u0041"}', '{ "b": "A", "a": 1 }').identical).toBe(true);
-    expect(compareJson('[1,2]', '[2,1]').identical).toBe(false);
-    expect(compareJson('12345678901234567890', '12345678901234567891').identical).toBe(false);
+  it('summarises the structure and finds duplicate keys', () => {
+    const r = analyzeJson('{"a":[1,{"b":null}],"a":"x"}');
+    expect(r.stats).toEqual({ objects: 2, arrays: 1, values: 3, depth: 4 });
+    expect(r.duplicates).toEqual(['$.a']);
   });
 
-  it('says which side is invalid', () => {
-    expect(compareJson('{}', '{')).toMatchObject({ ok: false, side: 'B' });
+  it('builds paths that can be pasted into code', () => {
+    expect(jsonChildPath('$', 0)).toBe('$[0]');
+    expect(jsonChildPath('$.a', 'b_1')).toBe('$.a.b_1');
+    expect(jsonChildPath('$', 'content type')).toBe('$["content type"]');
+  });
+});
+
+describe('decodeBase64Content', () => {
+  const b64 = (bytes: number[] | string) => Buffer.from(bytes as string).toString('base64');
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
+
+  it('recognises images from their bytes', () => {
+    expect(decodeBase64Content(b64(PNG))).toMatchObject({ ok: true, kind: 'image', mime: 'image/png', bytes: 10 });
+    expect(decodeBase64Content(b64([0xff, 0xd8, 0xff, 0xe0]))).toMatchObject({ mime: 'image/jpeg' });
+    expect(decodeBase64Content(b64('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toMatchObject({ mime: 'image/svg+xml' });
+  });
+
+  it('accepts a data: URL and trusts the bytes over its label', () => {
+    const r = decodeBase64Content(`data:image/jpeg;base64,${b64(PNG)}`);
+    expect(r).toMatchObject({ kind: 'image', mime: 'image/png', dataUrl: `data:image/png;base64,${b64(PNG)}` });
+  });
+
+  it('still decodes text, and rejects other binary data', () => {
+    expect(decodeBase64Content(b64('hello'))).toMatchObject({ ok: true, kind: 'text', text: 'hello' });
+    expect(decodeBase64Content(b64([0xc3, 0x28, 0, 1])).ok).toBe(false);
   });
 });
 
 describe('decode / encode', () => {
   it('round-trips UTF-8 through Base64', () => {
-    expect(base64Decode(base64Encode('héllo ✓').text as string).text).toBe('héllo ✓');
+    expect(decodeBase64Content(base64Encode('héllo ✓').text as string).text).toBe('héllo ✓');
   });
 
   it('rejects input that is not Base64 text', () => {
-    expect(base64Decode('%%%').ok).toBe(false);
+    expect(decodeBase64Content('%%%').ok).toBe(false);
     expect(urlDecode('%E0%A4%A').ok).toBe(false);
   });
 

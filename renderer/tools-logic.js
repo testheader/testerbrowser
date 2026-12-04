@@ -159,42 +159,68 @@ function parseJson(text) {
   return root;
 }
 
-function printJson(node, sortKeys, indent = '') {
+function printJson(node, indent = '') {
   if (node.raw !== undefined) return node.raw;
   const inner = `${indent}  `;
   const isArray = !!node.items;
   const [open, close] = isArray ? ['[', ']'] : ['{', '}'];
   let parts;
   if (isArray) {
-    parts = node.items.map((n) => printJson(n, sortKeys, inner));
+    parts = node.items.map((n) => printJson(n, inner));
   } else {
-    const entries = sortKeys ? [...node.entries].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)) : node.entries;
-    parts = entries.map(([k, v]) => `${k}: ${printJson(v, sortKeys, inner)}`);
+    parts = node.entries.map(([k, v]) => `${k}: ${printJson(v, inner)}`);
   }
   if (!parts.length) return open + close;
   return `${open}\n${parts.map((p) => inner + p).join(',\n')}\n${indent}${close}`;
 }
 
-/** @returns {{ ok: boolean, text?: string, error?: string, line?: number, column?: number }} */
-export function formatJson(input, { sortKeys = false } = {}) {
+export function jsonChildPath(path, key) {
+  if (typeof key === 'number') return `${path}[${key}]`;
+  return /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
+}
+
+// Counts what is in the tree and lists keys an object repeats, which
+// JSON.parse silently collapses to the last one.
+function surveyJson(root) {
+  const stats = { objects: 0, arrays: 0, values: 0, depth: 0 };
+  const duplicates = [];
+  const walk = (node, path, depth) => {
+    stats.depth = Math.max(stats.depth, depth);
+    if (node.items) {
+      stats.arrays++;
+      node.items.forEach((n, i) => walk(n, jsonChildPath(path, i), depth + 1));
+    } else if (node.entries) {
+      stats.objects++;
+      const seen = new Set();
+      for (const [rawKey, child] of node.entries) {
+        const childPath = jsonChildPath(path, JSON.parse(rawKey));
+        if (seen.has(rawKey)) duplicates.push(childPath);
+        seen.add(rawKey);
+        walk(child, childPath, depth + 1);
+      }
+    } else {
+      stats.values++;
+    }
+  };
+  walk(root, '$', 1);
+  return { stats, duplicates };
+}
+
+/**
+ * Validates `input`. A tree node is `{ raw }` (a value as written),
+ * `{ items }` (array) or `{ entries: [quotedKey, node][] }` (object).
+ * @returns {{ ok: boolean, text?: string, tree?: any, stats?: { objects: number, arrays: number, values: number, depth: number }, duplicates?: string[], error?: string, line?: number, column?: number }}
+ */
+export function analyzeJson(input) {
   const text = String(input);
   try {
-    return { ok: true, text: printJson(parseJson(text), sortKeys) };
+    const tree = parseJson(text);
+    return { ok: true, tree, text: printJson(tree), ...surveyJson(tree) };
   } catch (e) {
     if (e.at === undefined) return { ok: false, error: e.message };
     const before = text.slice(0, e.at).split('\n');
     return { ok: false, error: e.message, line: before.length, column: before[before.length - 1].length + 1 };
   }
-}
-
-/** @returns {{ ok: boolean, side?: string, error?: string, line?: number, column?: number, identical?: boolean, diff?: any }} */
-export function compareJson(a, b) {
-  const left = formatJson(a, { sortKeys: true });
-  if (!left.ok) return { ...left, side: 'A' };
-  const right = formatJson(b, { sortKeys: true });
-  if (!right.ok) return { ...right, side: 'B' };
-  if (left.text === right.text) return { ok: true, identical: true, diff: null };
-  return { ok: true, identical: false, diff: lineDiff(left.text, right.text, DIFF_OPTIONS) };
 }
 
 // ---- Decode / encode --------------------------------------------------------
@@ -218,7 +244,33 @@ export const base64Encode = codec(
   (s) => btoa(Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join('')),
   'Could not encode this text.',
 );
-export const base64Decode = codec((s) => utf8(bytesFromBase64(s)), 'Not Base64, or it does not decode to text.');
+// Image type from the first bytes, so a wrong data: label can't mislead.
+function imageMime(bytes) {
+  const head = String.fromCharCode(...bytes.slice(0, 12));
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'image/gif';
+  if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') return 'image/webp';
+  if (head.startsWith('BM') && head.slice(6, 10) === '\0\0\0\0') return 'image/bmp';
+  if (head.startsWith('\0\0\x01\0')) return 'image/x-icon';
+  const start = new TextDecoder().decode(bytes.slice(0, 1000));
+  return /^﻿?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>/]/i.test(start) ? 'image/svg+xml' : null;
+}
+
+/** @returns {{ ok: boolean, kind?: 'image' | 'text', text?: string, mime?: string, dataUrl?: string, bytes?: number, error?: string }} */
+export function decodeBase64Content(input) {
+  try {
+    const bytes = bytesFromBase64(String(input).trim().replace(/^data:[^,]*;base64,/i, ''));
+    const mime = imageMime(bytes);
+    if (!mime) return { ok: true, kind: 'text', text: utf8(bytes) };
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    return { ok: true, kind: 'image', mime, bytes: bytes.length, dataUrl: `data:${mime};base64,${btoa(binary)}` };
+  } catch {
+    return { ok: false, error: 'Not Base64, or it is neither text nor a known image.' };
+  }
+}
+
 export const urlEncode = codec((s) => encodeURIComponent(s), 'Could not encode this text.');
 export const urlDecode = codec((s) => decodeURIComponent(s), 'Not a valid URL-encoded string.');
 
@@ -229,8 +281,8 @@ export function decodeJwt(token, now = Date.now()) {
   if (parts.length !== 3) return bad;
   try {
     const [header, payload] = parts.slice(0, 2).map((p) => utf8(bytesFromBase64(p)));
-    const h = formatJson(header);
-    const p = formatJson(payload);
+    const h = analyzeJson(header);
+    const p = analyzeJson(payload);
     if (!h.ok || !p.ok) return bad;
     const claims = JSON.parse(payload);
     const dates = ['iat', 'nbf', 'exp']

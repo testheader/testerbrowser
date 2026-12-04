@@ -2628,3 +2628,12 @@ input.set-input[type="number"] { width: 90px; }
 .tool-legend { margin-bottom: 4px; }
 .tool-legend span { padding: 0 4px; border-radius: 2px; margin-right: 6px; }
 .tool-inv { border: 1px dashed currentColor; border-radius: 2px; font-size: 10px; padding: 0 2px; margin: 0 1px; }
+.tool-tree { font: 12px/1.6 Consolas, monospace; user-select: text; }
+.tool-tree details > :not(summary) { margin-left: 16px; }
+.tool-leaf { padding-left: 14px; word-break: break-all; }
+.tool-key { background: none; border: 0; padding: 0; margin-right: 8px; font: inherit; color: var(--text-strong); font-weight: 600; cursor: pointer; }
+.tool-value { margin-right: 8px; }
+.tool-meta { color: var(--text-secondary); font-size: 11px; }
+.tool-formatted summary { color: var(--text-secondary); cursor: pointer; }
+.tool-image { align-self: flex-start; max-width: 100%; max-height: 320px; object-fit: contain; border: 1px solid var(--border-color);
+  background: repeating-conic-gradient(var(--bg-hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
