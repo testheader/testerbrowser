@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.171.0 — 2026-12-04
+
+### Features
+
+- JSON tool validates and inspects, and Base64 decode shows images (refs #372) (63818ec)
+
 ## v0.170.0 — 2026-12-04
 
 ### Features
