@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.170.0 — 2026-12-04
+
+### Features
+
+- Tools tab with text compare, JSON, decode/encode, text inspector and timestamp (refs #371) (450a8ff)
+
 ## v0.169.2 — 2026-11-30
 
 ### Other
